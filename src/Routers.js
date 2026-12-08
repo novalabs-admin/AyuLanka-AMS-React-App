@@ -10,6 +10,7 @@ import Login from "./components/login";
 import Sidebar from "./components/sideBar/sideBar";
 import Breadcrumb from "./components/breadcrumb/Breadcrumb";
 import User from "./components/user/user";
+import TreatmentType from "./components/treatmentType/treatmentType";
 import ApplyLeave from "./components/leave/applyLeave";
 import EmployeeRoster from "./components/employeeRoster/employeeRoster";
 import AppointmentScheduler from "./components/appointmentScheduler/appointmentScheduler";
@@ -61,6 +62,7 @@ const Routers = () => {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/home" element={<Home />} />
         <Route path="/user" element={<User />} />
+        <Route path="/treatment-types" element={<TreatmentType />} />
         <Route path="/customer-profile" element={<CustomerProfile />} />
         <Route path="/apply-leave" element={<ApplyLeave />} />
         <Route path="/attendance-upload" element={<ManageAttendance />} />
