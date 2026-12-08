@@ -198,6 +198,14 @@ const Sidebar = () => {
                   </ul>
                 )}
               </li>
+              <li>
+                <Link
+                  className={linkClass("/treatment-types")}
+                  to="/treatment-types"
+                >
+                  Treatment Types
+                </Link>
+              </li>
             </>
           )}
 

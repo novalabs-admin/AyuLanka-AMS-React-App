@@ -77,6 +77,28 @@ export const fetchTreatmentTypes = async () => {
   }
 };
 
+// Treatment types for the admin screen, active and inactive (fetchTreatmentTypes lists active ones only)
+export const fetchAllTreatmentTypes = async () => {
+  try {
+    const response = await api.get("/treatmenttype/all");
+    return response.data;
+  } catch (error) {
+    console.error("Error fetching all treatment types:", error);
+    throw error;
+  }
+};
+
+// Errors are rethrown as-is so the screen can show the server's per-field messages (error.response.data)
+export const createTreatmentType = async (treatmentType) => {
+  const response = await api.post("/treatmenttype", treatmentType);
+  return response.data;
+};
+
+export const updateTreatmentType = async (id, treatmentType) => {
+  const response = await api.put(`/treatmenttype/${id}`, treatmentType);
+  return response.data;
+};
+
 // Fetch treatment locations from the server
 export const fetchAllLocations = async () => {
   try {

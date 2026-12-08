@@ -1,0 +1,77 @@
+.treatment-types-page {
+  padding: 12px 24px 24px 12px;
+}
+
+.treatment-types-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 3px solid #BDC3C7;
+}
+
+.treatment-types-header {
+  margin: 0;
+  font-size: 24px;
+  color: #16A085;
+}
+
+.treatment-types-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+
+.treatment-types-toolbar .form-control {
+  flex: 1;
+  min-width: 220px;
+}
+
+.treatment-types-filters {
+  display: flex;
+  gap: 6px;
+}
+
+.treatment-types-table-wrap {
+  max-height: calc(100vh - 290px);
+  overflow-y: auto;
+}
+
+.treatment-types-table {
+  margin-bottom: 0;
+}
+
+.treatment-types-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: #f8f9fa;
+  color: #16A085;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.treatment-types-table tbody td {
+  vertical-align: middle;
+}
+
+.treatment-types-table tbody tr:hover > * {
+  background-color: #e8f6f3;
+}
+
+.treatment-type-name {
+  font-weight: 600;
+}
+
+.treatment-type-inactive td:not(.actions) {
+  color: #6c757d;
+}
+
+.treatment-types-table td.actions {
+  width: 1%;
+  white-space: nowrap;
+}

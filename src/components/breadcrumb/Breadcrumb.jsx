@@ -5,6 +5,7 @@ const PATH_LABELS = {
   '/dashboard':                               'Dashboard',
   '/home':                                    'Home',
   '/user':                                    'User Management',
+  '/treatment-types':                         'Treatment Types',
   '/apply-leave':                             'Leaves',
   '/attendance-upload':                       'Attendance Upload',
   '/employee-roster':                         'Create Roster',
