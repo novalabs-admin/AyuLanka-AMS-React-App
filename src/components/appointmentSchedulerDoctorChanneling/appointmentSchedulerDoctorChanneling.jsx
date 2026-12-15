@@ -12,7 +12,7 @@ import {
   STATUS_COLORS,
   schedulerCalendarProps,
 } from '../common/schedulerCalendar';
-import { appointmentTimeErrors } from '../common/appointmentTimes';
+import { appointmentTimeErrors, cardTimes, primaryEnd } from '../common/appointmentTimes';
 import 'react-datepicker/dist/react-datepicker.css';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './appointmentSchedulerDoctorChanneling.css';
@@ -185,21 +185,7 @@ function AppointmentSchedulerDoctorChanneling() {
 
     const formatAppointments = (appointments) => {
         return appointments.map(appointment => {
-            const datePart = appointment.scheduleDate.split('T')[0];
-
-            const startDateTime = appointment.actualFromTime
-                ? new Date(`${datePart}T${appointment.actualFromTime}`)
-                : new Date(`${datePart}T${appointment.fromTime}`);
-
-            let endDateTime;
-            if (!appointment.actualFromTime && !appointment.actualToTime) {
-                endDateTime = new Date(`${datePart}T${appointment.toTime}`);
-            } else if (appointment.actualFromTime && !appointment.actualToTime) {
-                const duration = new Date(`${datePart}T${appointment.toTime}`) - new Date(`${datePart}T${appointment.fromTime}`);
-                endDateTime = new Date(new Date(`${datePart}T${appointment.actualFromTime}`).getTime() + duration);
-            } else {
-                endDateTime = new Date(`${datePart}T${appointment.actualToTime}`);
-            }
+            const { start, end, primaryMs } = cardTimes(appointment);
 
             const treatmentTypesStr = appointment.appointmentTreatments
                 ? appointment.appointmentTreatments.map(t => t.treatmentType.name).join(', ')
@@ -210,8 +196,8 @@ function AppointmentSchedulerDoctorChanneling() {
             return {
                 id: appointment.id,
                 title: appointment.customerName,
-                start: startDateTime,
-                end: endDateTime,
+                start,
+                end,
                 resourceId,
                 employeeId: appointment.employeeId,
                 backgroundColor: getBackgroundColor(
@@ -223,6 +209,7 @@ function AppointmentSchedulerDoctorChanneling() {
                 extendedProps: {
                     contactNo: appointment.contactNo,
                     tokenNo: appointment.tokenNo,
+                    primaryMs,
                     employeeName: appointment.employee ? appointment.employee.callingName : '',
                     treatmentTypes: treatmentTypesStr,
                     doctorName: appointment.doctorEmployee ? appointment.doctorEmployee.callingName : '',
@@ -483,7 +470,7 @@ function AppointmentSchedulerDoctorChanneling() {
             const appointmentDetails = await fetchAppointmentDetails(event.id);
             const treatmentTypeIds = appointmentDetails.appointmentTreatments.map(t => t.treatmentTypeId);
             const startTime = moment(event.start).toDate();
-            const endTime = moment(event.end).toDate();
+            const endTime = primaryEnd(event);
 
             const newResourceId = event._def.resourceIds[0];
             const resolvedLocationId = newResourceId === UNASSIGNED_RESOURCE_ID ? null : newResourceId;
@@ -651,29 +638,6 @@ function AppointmentSchedulerDoctorChanneling() {
                   initialView="resourceTimeGridDay"
                   resources={resources}
                   resourceOrder="order"
-                  selectable={true}
-                  select={async (selectInfo) => {
-                      setStartTime(selectInfo.start);
-                      setEndTime(selectInfo.start);
-                      const resourceId = selectInfo.resource?.id ?? UNASSIGNED_RESOURCE_ID;
-                      const foundResource = resources.find(r => r.id === resourceId);
-                      setSelectedResource(foundResource || { id: UNASSIGNED_RESOURCE_ID, title: 'Doctor Room Waiting' });
-                      setAppointmentData(prev => ({
-                          ...prev,
-                          scheduleDate: selectInfo.start,
-                          resourceId,
-                          treatmentTypeId: [],
-                          employeeId: '',
-                          secondaryEmployeeId: '',
-                          doctorEmployeeId: '',
-                          startTime: selectInfo.start,
-                          customerName: '',
-                          contactNo: '',
-                      }));
-                      const treatmentTypesAll = await fetchTreatmentTypesByLocation();
-                      setTreatmentTypes(treatmentTypesAll);
-                      setModalIsOpen(true);
-                  }}
                   events={currentEvents}
                   datesSet={handleDatesSet}
                   eventContent={SchedulerEvent}
