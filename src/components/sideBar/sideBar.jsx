@@ -1,6 +1,21 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { FaBars, FaSignOutAlt } from "react-icons/fa";
+import {
+  FaBars,
+  FaChartBar,
+  FaCalendarCheck,
+  FaCalendarPlus,
+  FaClipboardList,
+  FaCrown,
+  FaFileUpload,
+  FaSignOutAlt,
+  FaSpa,
+  FaStethoscope,
+  FaTicketAlt,
+  FaUmbrellaBeach,
+  FaUserMd,
+  FaUsers,
+} from "react-icons/fa";
 import "./sideBar.css";
 import logo from "../../assets/images/ayu_lanka_logo.png";
 
@@ -30,6 +45,10 @@ const MENU_PATHS = {
   ],
 };
 
+// Below this width the menu lies over the page instead of beside it (matches sideBar.css)
+const isNarrowScreen = () => window.innerWidth <= 1024;
+const STORAGE_KEY = "sidebarOpen";
+
 const Sidebar = () => {
   const location = useLocation();
   const pathname = location.pathname;
@@ -43,28 +62,57 @@ const Sidebar = () => {
     report: false,
   });
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  // Beside the page it starts as the user left it; over the page it starts closed
+  const [isOpen, setIsOpen] = useState(
+    () => !isNarrowScreen() && localStorage.getItem(STORAGE_KEY) !== "false",
+  );
+
+  useEffect(() => {
+    document.body.classList.toggle("sidebar-closed", !isOpen);
+    // Calendars and charts only re-measure on a window resize, so send one once the slide has finished
+    const timer = setTimeout(() => window.dispatchEvent(new Event("resize")), 300);
+    return () => clearTimeout(timer);
+  }, [isOpen]);
+
+  useEffect(() => () => document.body.classList.remove("sidebar-closed"), []);
+
+  // Over the page, the menu gets out of the way once a page is chosen
+  useEffect(() => {
+    if (isNarrowScreen()) setIsOpen(false);
+  }, [pathname]);
 
   const designationCode = sessionStorage.getItem("designationCode");
   const fullName = sessionStorage.getItem("fullName") || "";
   const companyCode = sessionStorage.getItem("companyCode") || "";
 
-  // A group is open if the user manually opened it OR the current page lives inside it
+  // A group is open if the user manually opened it OR the current page lives inside it.
+  // Never on the icon strip: there is no room for the entries there.
   const isGroupOpen = (group) =>
-    menuState[group] || (MENU_PATHS[group]?.includes(pathname) ?? false);
+    isOpen && (menuState[group] || (MENU_PATHS[group]?.includes(pathname) ?? false));
 
   const toggleMenu = (group) => {
+    if (!isOpen) {
+      setIsOpen(true);
+      setMenuState((prev) => ({ ...prev, [group]: true }));
+      return;
+    }
     setMenuState((prev) => ({ ...prev, [group]: !isGroupOpen(group) }));
   };
 
-  const toggleSidebar = () => setIsSidebarOpen((prev) => !prev);
+  const toggleSidebar = () => {
+    setIsOpen(!isOpen);
+    if (!isNarrowScreen()) localStorage.setItem(STORAGE_KEY, String(!isOpen));
+  };
 
   // Returns className string for a <Link> — 'active-link' when it matches current path
   const linkClass = (path) => (pathname === path ? "active-link" : "");
 
+  // Hover label for when only the icons are showing
+  const tip = (label) => (isOpen ? undefined : label);
+
   return (
     <>
-      <div className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
+      <nav className={`sidebar ${isOpen ? "open" : "closed"}`} aria-label="Main menu">
         <div className="sidebar-brand">
           <img src={logo} alt="Ayu Lanka" className="sidebar-logo" />
           <div className="sidebar-brand-info">
@@ -78,7 +126,14 @@ const Sidebar = () => {
           {(designationCode === "SAD" || designationCode === "AD") && (
             <>
               <li className={isGroupOpen("user") ? "active" : ""}>
-                <span onClick={() => toggleMenu("user")}>User</span>
+                <span
+                  className={MENU_PATHS.user.includes(pathname) ? "has-current" : ""}
+                  onClick={() => toggleMenu("user")}
+                  title={tip("User")}
+                >
+                  <FaUsers className="menu-icon" />
+                  <span className="menu-text">User</span>
+                </span>
                 {isGroupOpen("user") && (
                   <ul>
                     <li>
@@ -90,7 +145,14 @@ const Sidebar = () => {
                 )}
               </li>
               <li className={isGroupOpen("leaves") ? "active" : ""}>
-                <span onClick={() => toggleMenu("leaves")}>Leaves</span>
+                <span
+                  className={MENU_PATHS.leaves.includes(pathname) ? "has-current" : ""}
+                  onClick={() => toggleMenu("leaves")}
+                  title={tip("Leaves")}
+                >
+                  <FaUmbrellaBeach className="menu-icon" />
+                  <span className="menu-text">Leaves</span>
+                </span>
                 {isGroupOpen("leaves") && (
                   <ul>
                     <li>
@@ -105,8 +167,13 @@ const Sidebar = () => {
                 )}
               </li>
               <li className={isGroupOpen("attendance") ? "active" : ""}>
-                <span onClick={() => toggleMenu("attendance")}>
-                  Attendance Upload
+                <span
+                  className={MENU_PATHS.attendance.includes(pathname) ? "has-current" : ""}
+                  onClick={() => toggleMenu("attendance")}
+                  title={tip("Attendance Upload")}
+                >
+                  <FaFileUpload className="menu-icon" />
+                  <span className="menu-text">Attendance Upload</span>
                 </span>
                 {isGroupOpen("attendance") && (
                   <ul>
@@ -122,7 +189,14 @@ const Sidebar = () => {
                 )}
               </li>
               <li className={isGroupOpen("roster") ? "active" : ""}>
-                <span onClick={() => toggleMenu("roster")}>Roster</span>
+                <span
+                  className={MENU_PATHS.roster.includes(pathname) ? "has-current" : ""}
+                  onClick={() => toggleMenu("roster")}
+                  title={tip("Roster")}
+                >
+                  <FaClipboardList className="menu-icon" />
+                  <span className="menu-text">Roster</span>
+                </span>
                 {isGroupOpen("roster") && (
                   <ul>
                     <li>
@@ -200,10 +274,12 @@ const Sidebar = () => {
               </li>
               <li>
                 <Link
+                  title={tip("Treatment Types")}
                   className={linkClass("/treatment-types")}
                   to="/treatment-types"
                 >
-                  Treatment Types
+                  <FaSpa className="menu-icon" />
+                  <span className="menu-text">Treatment Types</span>
                 </Link>
               </li>
             </>
@@ -215,7 +291,14 @@ const Sidebar = () => {
             designationCode === "MA" ||
             designationCode === "RP") && (
             <li className={isGroupOpen("report") ? "active" : ""}>
-              <span onClick={() => toggleMenu("report")}>Reports</span>
+              <span
+                  className={MENU_PATHS.report.includes(pathname) ? "has-current" : ""}
+                  onClick={() => toggleMenu("report")}
+                  title={tip("Reports")}
+                >
+                  <FaChartBar className="menu-icon" />
+                  <span className="menu-text">Reports</span>
+                </span>
               {isGroupOpen("report") && (
                 <ul>
                   <li>
@@ -289,49 +372,62 @@ const Sidebar = () => {
             <>
               <li>
                 <Link
+                  title={tip("Token Generate")}
                   className={linkClass("/token-generate")}
                   to="/token-generate"
                 >
-                  Token Generate
+                  <FaTicketAlt className="menu-icon" />
+                  <span className="menu-text">Token Generate</span>
                 </Link>
               </li>
               <li>
                 <Link
+                  title={tip("Appointment Scheduler - Elite Care")}
                   className={linkClass("/appoinment-schedular-elitecare")}
                   to="/appoinment-schedular-elitecare"
                 >
-                  Appointment Scheduler - Elite Care
+                  <FaCrown className="menu-icon" />
+                  <span className="menu-text">Appointment Scheduler - Elite Care</span>
                 </Link>
               </li>
               <li>
                 <Link
+                  title={tip("Appointment Scheduler - Prime Care")}
                   className={linkClass("/appoinment-schedular-primecare")}
                   to="/appoinment-schedular-primecare"
                 >
-                  Appointment Scheduler - Prime Care
+                  <FaCalendarCheck className="menu-icon" />
+                  <span className="menu-text">Appointment Scheduler - Prime Care</span>
                 </Link>
               </li>
               <li>
                 <Link
+                  title={tip("Doctor Sessions (Channeling)")}
                   className={linkClass("/doctor-sessions")}
                   to="/doctor-sessions"
                 >
-                  Doctor Sessions (Channeling)
-                </Link>
-              </li>
-              <li>
-                <Link className={linkClass("/channeling")} to="/channeling">
-                  Channeling Appointments
+                  <FaUserMd className="menu-icon" />
+                  <span className="menu-text">Doctor Sessions (Channeling)</span>
                 </Link>
               </li>
               <li>
                 <Link
+                  title={tip("Channeling Appointments")}
+                  className={linkClass("/channeling")} to="/channeling">
+                  <FaStethoscope className="menu-icon" />
+                  <span className="menu-text">Channeling Appointments</span>
+                </Link>
+              </li>
+              <li>
+                <Link
+                  title={tip("Appointment Scheduler - Channeling")}
                   className={linkClass(
                     "/appoinment-schedular-doctorechanneling",
                   )}
                   to="/appoinment-schedular-doctorechanneling"
                 >
-                  Appointment Scheduler - Channeling
+                  <FaCalendarPlus className="menu-icon" />
+                  <span className="menu-text">Appointment Scheduler - Channeling</span>
                 </Link>
               </li>
             </>
@@ -339,12 +435,22 @@ const Sidebar = () => {
         </ul>
 
         <div className="logout">
-          <FaSignOutAlt /> <Link to="/logout">Logout</Link>
+          <FaSignOutAlt className="menu-icon" />
+          <Link to="/logout" title={tip("Logout")}>
+            <span className="menu-text">Logout</span>
+          </Link>
         </div>
-      </div>
-      <div className="sidebar-toggle" onClick={toggleSidebar}>
+      </nav>
+      <button
+        type="button"
+        className={`sidebar-toggle ${isOpen ? "is-open" : ""}`}
+        onClick={toggleSidebar}
+        aria-label={isOpen ? "Hide menu" : "Show menu"}
+        aria-expanded={isOpen}
+        title={isOpen ? "Hide menu" : "Show menu"}
+      >
         <FaBars />
-      </div>
+      </button>
     </>
   );
 };

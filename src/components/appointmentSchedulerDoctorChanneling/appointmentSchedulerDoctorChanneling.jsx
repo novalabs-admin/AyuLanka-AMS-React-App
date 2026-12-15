@@ -6,6 +6,13 @@ import interactionPlugin from '@fullcalendar/interaction';
 import Modal from 'react-modal';
 import DatePicker from 'react-datepicker';
 import TimeInput from '../common/TimeInput';
+import {
+  SchedulerEvent,
+  SchedulerLegend,
+  STATUS_COLORS,
+  schedulerCalendarProps,
+} from '../common/schedulerCalendar';
+import { appointmentTimeErrors } from '../common/appointmentTimes';
 import 'react-datepicker/dist/react-datepicker.css';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './appointmentSchedulerDoctorChanneling.css';
@@ -225,11 +232,11 @@ function AppointmentSchedulerDoctorChanneling() {
     };
 
     const getBackgroundColor = (employeeId, tokenNo, actualStart, actualEnd) => {
-        if (!employeeId && !tokenNo) return '#6E6E6E';
-        if (!employeeId && tokenNo) return '#FF3333';
-        if (employeeId && !tokenNo) return '#FF9900';
-        if (employeeId && tokenNo && actualStart && actualEnd) return '#33CC33';
-        return '#1E90FF';
+        if (!employeeId && !tokenNo) return STATUS_COLORS.unassigned;
+        if (!employeeId && tokenNo) return STATUS_COLORS.noEmployee;
+        if (employeeId && !tokenNo) return STATUS_COLORS.noToken;
+        if (employeeId && tokenNo && actualStart && actualEnd) return STATUS_COLORS.completed;
+        return STATUS_COLORS.booked;
     };
 
     function formatTimeForCSharp(date) {
@@ -300,6 +307,15 @@ function AppointmentSchedulerDoctorChanneling() {
     };
 
     const handleSubmit = async (event) => {
+      // Times must be inside working hours and in order (see appointmentTimes.js)
+      const timeProblems = appointmentTimeErrors(appointmentData);
+      if (timeProblems.length) {
+        if (event) event.preventDefault();
+        setModalContent({ type: 'error', message: timeProblems.join(' ') });
+        setShowModal(true);
+        return;
+      }
+
         setIsClickedHandleSubmit(true);
         if (event) event.preventDefault();
         setNotification({ message: '', type: '' });
@@ -619,37 +635,6 @@ function AppointmentSchedulerDoctorChanneling() {
         setModalIsOpen(false);
     };
 
-    function renderEventContent(eventInfo) {
-        const title = eventInfo.event.title;
-        const props = eventInfo.event.extendedProps;
-        const hoverText = `
-            ${title ? `Patient: ${title}<br />` : ''}
-            ${props.treatmentTypes ? `Treatments: ${props.treatmentTypes}<br />` : ''}
-            ${props.doctorName ? `Doctor: ${props.doctorName}<br />` : ''}
-            ${props.employeeName ? `Employee: ${props.employeeName}<br />` : ''}
-            ${props.tokenNo ? `Token: ${props.tokenNo}` : ''}
-        `.trim();
-
-        return (
-            <>
-                <div
-                    data-tooltip-id="channelingEventTooltip"
-                    data-tooltip-html={hoverText}
-                    style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}
-                >
-                    <b style={{ fontSize: title.length > 20 ? '12px' : '14px' }}>{title}</b>
-                    {props.tokenNo && <span style={{ fontSize: '11px', marginLeft: '4px' }}>#{props.tokenNo}</span>}
-                </div>
-                <Tooltip
-                    id="channelingEventTooltip"
-                    style={{
-                        backgroundColor: '#333', color: '#fff', padding: '10px',
-                        borderRadius: '8px', fontSize: '0.9em', maxWidth: '200px',
-                    }}
-                />
-            </>
-        );
-    }
 
     return (
         <div>
@@ -658,43 +643,47 @@ function AppointmentSchedulerDoctorChanneling() {
                 type={notification.type}
                 onClose={() => setNotification({ message: '', type: '' })}
             />
-            <FullCalendar
-                plugins={[timeGridPlugin, resourceTimeGridPlugin, interactionPlugin]}
-                initialView="resourceTimeGridDay"
-                resources={resources}
-                resourceOrder="order"
-                selectable={true}
-                select={async (selectInfo) => {
-                    setStartTime(selectInfo.start);
-                    setEndTime(selectInfo.start);
-                    const resourceId = selectInfo.resource?.id ?? UNASSIGNED_RESOURCE_ID;
-                    const foundResource = resources.find(r => r.id === resourceId);
-                    setSelectedResource(foundResource || { id: UNASSIGNED_RESOURCE_ID, title: 'Doctor Room Waiting' });
-                    setAppointmentData(prev => ({
-                        ...prev,
-                        scheduleDate: selectInfo.start,
-                        resourceId,
-                        treatmentTypeId: [],
-                        employeeId: '',
-                        secondaryEmployeeId: '',
-                        doctorEmployeeId: '',
-                        startTime: selectInfo.start,
-                        customerName: '',
-                        contactNo: '',
-                    }));
-                    const treatmentTypesAll = await fetchTreatmentTypesByLocation();
-                    setTreatmentTypes(treatmentTypesAll);
-                    setModalIsOpen(true);
-                }}
-                events={currentEvents}
-                datesSet={handleDatesSet}
-                eventContent={renderEventContent}
-                allDaySlot={false}
-                slotMinTime="07:00:00"
-                eventDrop={handleEventDrop}
-                eventClick={handleEventClick}
-                editable={true}
-            />
+            <SchedulerLegend />
+            <div className="scheduler-grid">
+              <FullCalendar
+                {...schedulerCalendarProps}
+                  plugins={[timeGridPlugin, resourceTimeGridPlugin, interactionPlugin]}
+                  initialView="resourceTimeGridDay"
+                  resources={resources}
+                  resourceOrder="order"
+                  selectable={true}
+                  select={async (selectInfo) => {
+                      setStartTime(selectInfo.start);
+                      setEndTime(selectInfo.start);
+                      const resourceId = selectInfo.resource?.id ?? UNASSIGNED_RESOURCE_ID;
+                      const foundResource = resources.find(r => r.id === resourceId);
+                      setSelectedResource(foundResource || { id: UNASSIGNED_RESOURCE_ID, title: 'Doctor Room Waiting' });
+                      setAppointmentData(prev => ({
+                          ...prev,
+                          scheduleDate: selectInfo.start,
+                          resourceId,
+                          treatmentTypeId: [],
+                          employeeId: '',
+                          secondaryEmployeeId: '',
+                          doctorEmployeeId: '',
+                          startTime: selectInfo.start,
+                          customerName: '',
+                          contactNo: '',
+                      }));
+                      const treatmentTypesAll = await fetchTreatmentTypesByLocation();
+                      setTreatmentTypes(treatmentTypesAll);
+                      setModalIsOpen(true);
+                  }}
+                  events={currentEvents}
+                  datesSet={handleDatesSet}
+                  eventContent={SchedulerEvent}
+                  allDaySlot={false}
+                  eventDrop={handleEventDrop}
+                  eventClick={handleEventClick}
+                  editable={true}
+              />
+            </div>
+            <Tooltip id="eventTooltip" className="scheduler-tooltip" />
 
             <Modal
                 isOpen={modalIsOpen}

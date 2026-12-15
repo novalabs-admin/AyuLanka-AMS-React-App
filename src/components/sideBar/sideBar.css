@@ -1,34 +1,87 @@
-/* Sidebar container */
+/* Side menu and the page next to it */
 .sidebar {
-    width: 270px !important; /* Increased width to prevent text breaking */
-    height: 100vh; /* Full height of the viewport */
-    max-height: 100vh; /* Prevents sidebar from exceeding the viewport height */
-    background-color: #2c3e50;
-    color: #ecf0f1;
     position: fixed;
     top: 0;
     left: 0;
+    z-index: 1000;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    padding-top: 20px;
-    box-shadow: 2px 0 5px rgba(0, 0, 0, 0.1);
-    transition: transform 0.3s ease-in-out;
-    z-index: 1000;
-    overflow-y: auto; /* Enables vertical scrolling */
+    width: 260px;
+    height: 100vh;
+    background: linear-gradient(180deg, #2c3e50 0%, #22303f 100%);
+    color: #ecf0f1;
+    box-shadow: 2px 0 10px rgba(0, 0, 0, 0.18);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #4a6075 transparent;
+    transition: transform 0.25s ease, visibility 0s;
 }
 
-/* Brand block at top of sidebar */
+/* Hidden menu: a narrow strip of icons (names show on hover) */
+.sidebar.closed {
+    width: 68px;
+}
+
+.sidebar {
+    overflow-x: hidden;
+}
+
+.sidebar.closed .sidebar-brand {
+    padding: 58px 8px 6px; /* room for the menu button */
+}
+
+/* Only the mark from the wide logo (its left part) */
+.sidebar.closed .sidebar-logo {
+    width: 40px;
+    height: 40px;
+    margin-bottom: 0;
+    object-fit: cover;
+    object-position: 10% center;
+}
+
+.sidebar.closed .sidebar-brand-info,
+.sidebar.closed .menu-text,
+.sidebar.closed ul li > span::after {
+    display: none;
+}
+
+.sidebar.closed ul li a,
+.sidebar.closed ul li > span {
+    justify-content: center;
+    padding: 11px 0;
+}
+
+.sidebar.closed .menu-icon {
+    width: 20px;
+    height: 20px;
+    opacity: 0.9;
+}
+
+.sidebar.closed .logout {
+    justify-content: center;
+    padding: 14px 0;
+}
+
+.sidebar.closed .logout a {
+    display: none;
+}
+
+/* A collapsed group that holds the current page */
+.sidebar.closed ul li > span.has-current {
+    background-color: #28a745;
+    color: #fff;
+}
+
 .sidebar-brand {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 16px 12px 12px;
     width: 100%;
+    padding: 18px 12px 12px;
 }
 
 .sidebar-logo {
-    width: 110px;
+    width: 96px;
     height: auto;
     margin-bottom: 10px;
     border-radius: 6px;
@@ -43,165 +96,210 @@
 }
 
 .sidebar-company-badge {
+    padding: 3px 10px;
+    border-radius: 12px;
     background-color: #28a745;
     color: #fff;
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 1px;
     text-transform: uppercase;
-    padding: 3px 10px;
-    border-radius: 12px;
 }
 
 .sidebar-username {
+    max-width: 220px;
+    overflow: hidden;
     color: #bdc3c7;
     font-size: 13px;
     text-align: center;
     white-space: nowrap;
-    overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 220px;
 }
 
 .sidebar-divider {
+    flex-shrink: 0;
     width: 85%;
     height: 1px;
+    margin: 6px auto;
     background-color: #3d5166;
-    margin: 10px 0 8px;
 }
 
 .sidebar ul {
-    list-style-type: none;
-    padding: 0;
     width: 100%;
+    margin: 0;
+    padding: 0 10px;
+    list-style: none;
 }
 
-.sidebar ul li {
-    width: 100%;
-}
-
-.sidebar ul li a, .sidebar ul li span {
+.sidebar ul li a,
+.sidebar ul li > span {
     display: flex;
     align-items: center;
-    padding: 10px 20px;
-    color: #ecf0f1;
+    gap: 12px;
+    margin: 2px 0;
+    padding: 9px 12px;
+    border-radius: 8px;
+    color: #dfe6ec;
+    font-size: 15px;
+    line-height: 1.35;
     text-decoration: none;
-    font-size: 18px;
-    transition: background-color 0.2s, color 0.2s;
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
 }
 
-.sidebar ul li a:hover, .sidebar ul li span:hover {
-    background-color: #34495e;
-    color: #28a745;
+.sidebar .menu-icon {
+    flex-shrink: 0;
+    width: 17px;
+    opacity: 0.8;
 }
 
-/* Active (current page) link highlight */
+.sidebar ul li a:hover,
+.sidebar ul li > span:hover {
+    background-color: rgba(255, 255, 255, 0.09);
+    color: #fff;
+}
+
+/* Current page */
 .sidebar ul li a.active-link,
 .sidebar ul li a.active-link:hover {
     background-color: #28a745;
     color: #fff;
     font-weight: 600;
-    border-left: 4px solid #fff;
 }
 
+.sidebar ul li a.active-link .menu-icon {
+    opacity: 1;
+}
+
+/* Open group: entries hang off a guide line under the group's icon */
 .sidebar ul li ul {
     display: none;
-    flex-direction: column;
-    align-items: center;
-    width: 100%;
-    background-color: #34495e;
-    padding-left: 10px;
-}
-
-.sidebar ul li ul li a {
-    padding-left: 30px;
+    width: auto;
+    margin: 0 0 4px 20px;
+    padding: 0 0 0 8px;
+    border-left: 2px solid #3d5166;
 }
 
 .sidebar ul li.active > ul {
-    display: flex;
+    display: block;
 }
 
-.sidebar ul li span::after {
-    content: '▼';
+.sidebar ul li ul li a {
+    font-size: 14px;
+    padding: 7px 10px;
+}
+
+/* Chevron on groups */
+.sidebar ul li > span::after {
+    content: '';
+    flex-shrink: 0;
+    width: 7px;
+    height: 7px;
     margin-left: auto;
-    font-size: 12px; /* Reduced size of the arrow icon */
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
     transition: transform 0.2s;
 }
 
 .sidebar ul li.active > span::after {
-    transform: rotate(-180deg);
+    transform: rotate(-135deg);
 }
 
-/* Main content styles */
+.logout {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: auto;
+    padding: 14px 22px;
+    border-top: 1px solid #3d5166;
+    background-color: #22303f;
+    font-size: 15px;
+}
+
+.logout a {
+    color: #fff;
+    text-decoration: none;
+}
+
+.logout:hover,
+.logout:hover a {
+    color: #ff6b6b;
+}
+
+/* Show/hide button (login.css makes every button full width) */
+button.sidebar-toggle {
+    position: fixed;
+    top: 10px;
+    left: 15px; /* centred on the icon strip */
+    z-index: 1001;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background-color: #2c3e50;
+    color: #fff;
+    font-size: 18px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    cursor: pointer;
+    transition: left 0.25s ease, background-color 0.15s;
+}
+
+button.sidebar-toggle:hover {
+    background-color: #28a745;
+}
+
+button.sidebar-toggle.is-open {
+    left: 214px; /* inside the menu's top-right corner */
+    background-color: rgba(255, 255, 255, 0.12);
+    box-shadow: none;
+}
+
+/* Page beside the menu */
 .app-container {
     display: flex;
 }
 
 .main-content {
-    margin-left: 300px; /* Adjust this value based on the sidebar width */
+    width: calc(100% - 260px);
+    margin-left: 260px;
     padding: 20px;
-    width: calc(100% - 300px); /* Adjust this value based on the sidebar width */
-    transition: margin-left 0.2s, width 0.2s;
+    transition: margin-left 0.25s ease, width 0.25s ease;
 }
 
-.full-width {
-    margin-left: 0;
+body.sidebar-closed .main-content {
+    width: calc(100% - 68px);
+    margin-left: 68px;
+}
+
+.full-width,
+.login-page .main-content,
+body.sidebar-closed .main-content.full-width {
     width: 100%;
-}
-
-.login-page .main-content {
     margin-left: 0;
-    width: 100%;
+    padding: 0 !important;
 }
 
-.logout {
-    font-size: 18px;
-    display: flex; /* Use flexbox for alignment */
-    align-items: center; /* Center vertically */
-    justify-content: flex-end; /* Align to the right */
-    margin-top: auto; /* Push to the bottom of the sidebar */
-    padding: 20px; /* Add some padding */
-    width: 100%; /* Take full width */
-}
-
-.logout a {
-    text-decoration: none; /* Remove underline */
-    color: #fff; /* Change text color */
-    margin-left: 5px; /* Space between icon and text */
-}
-
-.logout:hover a {
-    color: #ff6b6b; /* Change color on hover */
-}
-
-
-/* Responsive styles */
-@media (max-width: 768px) {
-    .sidebar {
+/* Small screens: the menu lies over the page, and is fully hidden when closed */
+@media (max-width: 1024px) {
+    .sidebar.closed {
+        width: 260px;
         transform: translateX(-100%);
-        position: fixed;
+        visibility: hidden; /* also out of reach of the keyboard */
+        transition: transform 0.25s ease, visibility 0s 0.25s;
+    }
+
+    .main-content,
+    body.sidebar-closed .main-content {
         width: 100%;
-        height: auto;
-        top: 0;
-        left: 0;
-        z-index: 1000;
-    }
-
-    .sidebar.open {
-        transform: translateX(0);
-    }
-
-    .sidebar-toggle {
-        position: fixed;
-        top: 20px;
-        left: 20px;
-        font-size: 24px;
-        color: #ecf0f1;
-        z-index: 1001;
-    }
-
-    .main-content {
         margin-left: 0;
-        width: 100%;
+        padding-left: 60px;
     }
 }
