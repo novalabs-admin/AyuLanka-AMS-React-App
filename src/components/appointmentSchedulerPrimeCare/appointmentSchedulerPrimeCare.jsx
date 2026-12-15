@@ -6,6 +6,13 @@ import interactionPlugin from "@fullcalendar/interaction";
 import Modal from "react-modal";
 import DatePicker from "react-datepicker";
 import TimeInput from "../common/TimeInput";
+import {
+  SchedulerEvent,
+  SchedulerLegend,
+  STATUS_COLORS,
+  schedulerCalendarProps,
+} from "../common/schedulerCalendar";
+import { appointmentTimeErrors } from "../common/appointmentTimes";
 import "react-datepicker/dist/react-datepicker.css";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./appointmentSchedulerPrimeCare.css"; // Ensure this file contains your custom styles
@@ -324,21 +331,21 @@ function AppointmentSchedulerPrimeCare() {
       (tokenNo == null || tokenNo == "")
     ) {
       // Luminous dark gray
-      return "#6E6E6E";
+      return STATUS_COLORS.unassigned;
     } else if (
       (employeeId == null || employeeId == "") &&
       tokenNo != null &&
       tokenNo != ""
     ) {
       // Luminous red
-      return "#FF3333";
+      return STATUS_COLORS.noEmployee;
     } else if (
       employeeId != null &&
       employeeId != "" &&
       (tokenNo == null || tokenNo == "")
     ) {
       // Luminous orange
-      return "#FF9900";
+      return STATUS_COLORS.noToken;
     } else if (
       employeeId != null &&
       employeeId != "" &&
@@ -350,10 +357,10 @@ function AppointmentSchedulerPrimeCare() {
       actualend != ""
     ) {
       // Luminous green
-      return "#33CC33";
+      return STATUS_COLORS.completed;
     } else {
       // Luminous blue
-      return "#1E90FF";
+      return STATUS_COLORS.booked;
     }
   };
 
@@ -394,6 +401,15 @@ function AppointmentSchedulerPrimeCare() {
   }
 
   const handleSubmit = async (event) => {
+    // Times must be inside working hours and in order (see appointmentTimes.js)
+    const timeProblems = appointmentTimeErrors(appointmentData);
+    if (timeProblems.length) {
+      if (event) event.preventDefault();
+      setModalContent({ type: "error", message: timeProblems.join(" ") });
+      setShowModal(true);
+      return;
+    }
+
     console.log("handleSubmit appointmentData", appointmentData);
     setIsClickedHandleSubmit(true);
     if (event) event.preventDefault();
@@ -1105,65 +1121,6 @@ function AppointmentSchedulerPrimeCare() {
     );
   }, [isConfirmModalOpenForValidation]);
 
-  function renderEventContent(eventInfo) {
-    // Check if title length exceeds a certain limit to conditionally adjust font size
-    const title = eventInfo.event.title;
-    const isLongTitle = title.length > 20; // Adjust this limit based on your needs
-
-    // Prepare hover text with <br /> for line breaks
-    const hoverText = `
-            ${title ? `Patient Name: ${title}<br />` : ""}
-            ${eventInfo.event.extendedProps.treatmentTypes ? `Treatment Types: ${eventInfo.event.extendedProps.treatmentTypes}<br />` : ""}
-            ${eventInfo.event.extendedProps.employeeName ? `Employee: ${eventInfo.event.extendedProps.employeeName}<br />` : ""}
-            ${eventInfo.event.extendedProps.tokenNo ? `Token No: ${eventInfo.event.extendedProps.tokenNo}` : ""}
-        `;
-
-    return (
-      <>
-        <div
-          data-tooltip-id="eventTooltip"
-          data-tooltip-html={hoverText.trim()}
-          style={{
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-            display: "block",
-          }}
-        >
-          <div className="row">
-            <div
-              className="col-md-10"
-              style={{
-                fontSize: isLongTitle ? "12px" : "14px", // Reduce font size if title is long
-                fontStyle: "italic",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
-              <b>{title}</b>
-            </div>
-          </div>
-        </div>
-
-        {/* Tooltip with custom styles */}
-        <Tooltip
-          id="eventTooltip"
-          multiline={true}
-          style={{
-            backgroundColor: "#333",
-            color: "#fff",
-            padding: "10px",
-            borderRadius: "8px",
-            boxShadow: "0 4px 8px rgba(0, 0, 0, 0.2)",
-            fontSize: "0.9em",
-            textAlign: "left",
-            maxWidth: "200px",
-          }}
-        />
-      </>
-    );
-  }
 
   const handleTimeChange = (date, name) => {
     console.log("treatmentTypes", treatmentTypes);
@@ -1423,59 +1380,63 @@ function AppointmentSchedulerPrimeCare() {
         type={notification.type}
         onClose={() => setNotification({ message: "", type: "" })}
       />
-      <FullCalendar
-        className={"fc"}
-        plugins={[timeGridPlugin, resourceTimeGridPlugin, interactionPlugin]}
-        initialView="resourceTimeGridDay"
-        resources={resources.map((location) => ({
-          id: location.id.toString(),
-          title: location.name,
-        }))}
-        selectable={true}
-        select={async (selectInfo) => {
-          setStartTime(selectInfo.start);
-          setEndTime(selectInfo.start);
-          const locationId = parseInt(selectInfo.resource.id); // Get the selected location ID
-          setSelectedResource(resources.find((r) => r.id === locationId));
-          setAppointmentData((prevState) => ({
-            ...prevState,
-            scheduleDate: selectInfo.start,
-            resourceId: selectInfo.resource.id,
-            treatmentTypeId: "",
-            employeeId: "",
-            secondaryEmployeeId: "",
-            doctorEmployeeId: "",
-            startTime: selectInfo.start,
-            customerName: "",
-            contactNo: "",
-          }));
-          setModalIsOpen(true);
-
-          try {
-            const treatmentTypesbyLocations =
-              await fetchTreatmentTypesByLocation();
-            console.log("treatmentTypesbyLocations", treatmentTypesbyLocations);
-
-            // const treatmentTypes = treatmentTypesbyLocations.filter(item => item.locationId === locationId);
-
-            // console.log('Filtered treatment types for location:', treatmentTypes);
-            setTreatmentTypes(treatmentTypesbyLocations);
-          } catch (error) {
-            console.error(
-              "Error loading treatment types for selected location:",
-              error,
-            );
-          }
-        }}
-        events={currentEvents}
-        datesSet={handleDatesSet}
-        eventContent={renderEventContent}
-        allDaySlot={false}
-        slotMinTime="07:00:00" // Start displaying times from 7 AM
-        eventDrop={handleEventDrop}
-        eventClick={handleEventClick}
-        editable={true}
-      />
+      <SchedulerLegend />
+      <div className="scheduler-grid">
+        <FullCalendar
+          {...schedulerCalendarProps}
+          className={"fc"}
+          plugins={[timeGridPlugin, resourceTimeGridPlugin, interactionPlugin]}
+          initialView="resourceTimeGridDay"
+          resources={resources.map((location) => ({
+            id: location.id.toString(),
+            title: location.name,
+          }))}
+          selectable={true}
+          select={async (selectInfo) => {
+            setStartTime(selectInfo.start);
+            setEndTime(selectInfo.start);
+            const locationId = parseInt(selectInfo.resource.id); // Get the selected location ID
+            setSelectedResource(resources.find((r) => r.id === locationId));
+            setAppointmentData((prevState) => ({
+              ...prevState,
+              scheduleDate: selectInfo.start,
+              resourceId: selectInfo.resource.id,
+              treatmentTypeId: "",
+              employeeId: "",
+              secondaryEmployeeId: "",
+              doctorEmployeeId: "",
+              startTime: selectInfo.start,
+              customerName: "",
+              contactNo: "",
+            }));
+            setModalIsOpen(true);
+  
+            try {
+              const treatmentTypesbyLocations =
+                await fetchTreatmentTypesByLocation();
+              console.log("treatmentTypesbyLocations", treatmentTypesbyLocations);
+  
+              // const treatmentTypes = treatmentTypesbyLocations.filter(item => item.locationId === locationId);
+  
+              // console.log('Filtered treatment types for location:', treatmentTypes);
+              setTreatmentTypes(treatmentTypesbyLocations);
+            } catch (error) {
+              console.error(
+                "Error loading treatment types for selected location:",
+                error,
+              );
+            }
+          }}
+          events={currentEvents}
+          datesSet={handleDatesSet}
+          eventContent={SchedulerEvent}
+          allDaySlot={false}
+          eventDrop={handleEventDrop}
+          eventClick={handleEventClick}
+          editable={true}
+        />
+      </div>
+      <Tooltip id="eventTooltip" className="scheduler-tooltip" />
 
       <Modal
         isOpen={modalIsOpen}

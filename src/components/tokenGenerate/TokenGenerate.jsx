@@ -31,6 +31,7 @@ import CreatableSelect from "react-select/creatable";
 import CreateCustomerModal, {
   LOCAL_COUNTRY_ID,
 } from "../modalComponent/createCustomerModal.jsx";
+import { appointmentTimeErrors } from "../common/appointmentTimes";
 
 Modal.setAppElement("#root");
 
@@ -244,6 +245,12 @@ function TokenGenerate() {
   }
   if (!nextAppointmentData.startTime) {
     nextFieldErrors.startTime = "Select a start time.";
+  } else {
+    const [problem] = appointmentTimeErrors({
+      startTime: nextAppointmentData.startTime,
+      endTime: nextAppointmentData.endTime,
+    });
+    if (problem) nextFieldErrors.startTime = problem;
   }
   const nextFieldError = (field) =>
     showNextFieldErrors ? nextFieldErrors[field] : undefined;
@@ -895,6 +902,19 @@ function TokenGenerate() {
     isMainLocationChanged = false,
   ) => {
     console.log("handleSubmit appointmentData", appointmentData);
+
+    // Start/end must be inside working hours (actual times are not edited on this screen)
+    const timeProblems = appointmentTimeErrors({
+      startTime: appointmentData.startTime,
+      endTime: appointmentData.endTime,
+    });
+    if (timeProblems.length) {
+      if (event) event.preventDefault();
+      setModalContent({ type: "error", message: timeProblems.join(" ") });
+      setShowModal(true);
+      return;
+    }
+
     setBackendErrors({});
     setIsClickedHandleSubmit(true);
     if (event) event.preventDefault();
