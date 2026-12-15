@@ -12,7 +12,7 @@ import {
   STATUS_COLORS,
   schedulerCalendarProps,
 } from "../common/schedulerCalendar";
-import { appointmentTimeErrors } from "../common/appointmentTimes";
+import { appointmentTimeErrors, cardTimes, primaryEnd } from "../common/appointmentTimes";
 import "react-datepicker/dist/react-datepicker.css";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./appointmentSchedulerPrimeCare.css"; // Ensure this file contains your custom styles
@@ -186,51 +186,7 @@ function AppointmentSchedulerPrimeCare() {
 
   const formatAppointments = (appointments) => {
     return appointments.map((appointment) => {
-      const datePart = appointment.scheduleDate.split("T")[0]; // e.g. "2025-08-26"
-
-      // --- Start datetime ---
-      const startDateTime = appointment.actualFromTime
-        ? new Date(`${datePart}T${appointment.actualFromTime}`)
-        : new Date(`${datePart}T${appointment.fromTime}`);
-
-      let endDateTime;
-
-      // --- Case 1: no actual times, just planned ---
-      if (!appointment.actualFromTime && !appointment.actualToTime) {
-        endDateTime = new Date(`${datePart}T${appointment.toTime}`);
-      }
-      // --- Case 2: actual start but no actual end => calculate based on duration ---
-      else if (appointment.actualFromTime && !appointment.actualToTime) {
-        const fromTime = new Date(`${datePart}T${appointment.fromTime}`);
-        const toTime = new Date(`${datePart}T${appointment.toTime}`);
-        const duration = toTime.getTime() - fromTime.getTime();
-
-        console.log("appointment.customerName", appointment.customerName);
-        console.log("planned fromTime", fromTime);
-        console.log("planned toTime", toTime);
-        console.log("duration ms", duration);
-
-        const actualFromTime = new Date(
-          `${datePart}T${appointment.actualFromTime}`,
-        );
-        const calculatedEndTime = new Date(actualFromTime.getTime() + duration);
-
-        console.log("actualFromTime", actualFromTime);
-        console.log("calculatedEndTime", calculatedEndTime);
-
-        endDateTime = calculatedEndTime;
-      }
-      // --- Case 3: actual end provided ---
-      else if (appointment.actualToTime) {
-        endDateTime = new Date(`${datePart}T${appointment.actualToTime}`);
-      }
-      // --- Fallback (shouldn't happen) ---
-      else {
-        endDateTime = new Date(`${datePart}T${appointment.toTime}`);
-      }
-
-      console.log("final startDateTime", startDateTime.toISOString());
-      console.log("final endDateTime", endDateTime.toISOString());
+      const { start, end, primaryMs } = cardTimes(appointment);
 
       // Get all treatment types and join them with commas
       const treatmentTypes = appointment.appointmentTreatments
@@ -242,8 +198,8 @@ function AppointmentSchedulerPrimeCare() {
       return {
         id: appointment.id,
         title: `${appointment.customerName}`,
-        start: startDateTime, // FullCalendar accepts Date objects directly
-        end: endDateTime, // Use proper Date object, not string
+        start,
+        end,
         resourceId: appointment.locationId.toString(),
         employeeId: appointment.employeeId,
         backgroundColor: getBackgroundColor(
@@ -255,6 +211,7 @@ function AppointmentSchedulerPrimeCare() {
         extendedProps: {
           contactNo: appointment.contactNo,
           tokenNo: appointment.tokenNo,
+          primaryMs,
           employeeName: appointment.employee
             ? appointment.employee.callingName
             : "",
@@ -763,7 +720,7 @@ function AppointmentSchedulerPrimeCare() {
     const { event } = info;
     setDropEvent(info);
     const startTime = moment(event.start).toDate();
-    const endTime = moment(event.end).toDate();
+    const endTime = primaryEnd(event);
     setIsEventDrop(true);
 
     try {
@@ -1391,42 +1348,6 @@ function AppointmentSchedulerPrimeCare() {
             id: location.id.toString(),
             title: location.name,
           }))}
-          selectable={true}
-          select={async (selectInfo) => {
-            setStartTime(selectInfo.start);
-            setEndTime(selectInfo.start);
-            const locationId = parseInt(selectInfo.resource.id); // Get the selected location ID
-            setSelectedResource(resources.find((r) => r.id === locationId));
-            setAppointmentData((prevState) => ({
-              ...prevState,
-              scheduleDate: selectInfo.start,
-              resourceId: selectInfo.resource.id,
-              treatmentTypeId: "",
-              employeeId: "",
-              secondaryEmployeeId: "",
-              doctorEmployeeId: "",
-              startTime: selectInfo.start,
-              customerName: "",
-              contactNo: "",
-            }));
-            setModalIsOpen(true);
-  
-            try {
-              const treatmentTypesbyLocations =
-                await fetchTreatmentTypesByLocation();
-              console.log("treatmentTypesbyLocations", treatmentTypesbyLocations);
-  
-              // const treatmentTypes = treatmentTypesbyLocations.filter(item => item.locationId === locationId);
-  
-              // console.log('Filtered treatment types for location:', treatmentTypes);
-              setTreatmentTypes(treatmentTypesbyLocations);
-            } catch (error) {
-              console.error(
-                "Error loading treatment types for selected location:",
-                error,
-              );
-            }
-          }}
           events={currentEvents}
           datesSet={handleDatesSet}
           eventContent={SchedulerEvent}

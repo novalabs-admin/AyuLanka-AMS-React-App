@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
-  FaBars,
   FaChartBar,
   FaCalendarCheck,
   FaCalendarPlus,
@@ -449,7 +448,12 @@ const Sidebar = () => {
         aria-expanded={isOpen}
         title={isOpen ? "Hide menu" : "Show menu"}
       >
-        <FaBars />
+        {/* three lines when the menu is shrunk, an arrow back when it is open (see the CSS) */}
+        <span className="burger" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
       </button>
     </>
   );

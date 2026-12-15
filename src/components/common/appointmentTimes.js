@@ -66,3 +66,21 @@ export const appointmentTimeErrors = (data) => {
   });
   return errors;
 };
+
+// Where an appointment's card sits: the actual times when entered, the booked ones otherwise. It ends
+// when the secondary employee finished, or with the primary session when there is no secondary time.
+export const cardTimes = (appointment) => {
+  const day = appointment.scheduleDate.split("T")[0];
+  const at = (time) => new Date(`${day}T${time}`);
+  const start = at(appointment.actualFromTime || appointment.fromTime);
+  let primary = at(appointment.actualToTime || appointment.toTime);
+  if (!appointment.actualToTime && appointment.actualFromTime) {
+    // started but not finished: assume the booked length
+    primary = new Date(start.getTime() + (at(appointment.toTime) - at(appointment.fromTime)));
+  }
+  const secondary = appointment.actualToTimeSecond && at(appointment.actualToTimeSecond);
+  return { start, end: secondary > start ? secondary : primary, primaryMs: primary - start };
+};
+
+// End of the primary session of a card. A drag saves this as the booked end, never the secondary's time.
+export const primaryEnd = (event) => new Date(event.start.getTime() + event.extendedProps.primaryMs);
