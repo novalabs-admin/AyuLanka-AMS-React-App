@@ -119,6 +119,12 @@ function AppointmentSchedulerDoctorChanneling() {
     setTimeout(() => setIsConfirmModalOpenForValidation(true), 300);
   };
 
+  // Employee double-booking is never overridable (unlike room/leave/shift warnings above),
+  // so it's just an error toast with no "proceed anyway" confirm window.
+  const showBlockingError = (message) => {
+    toast.error(message, { id: "booking-warning", duration: Infinity });
+  };
+
   useEffect(() => {
     const loadData = async () => {
       try {
@@ -419,11 +425,17 @@ function AppointmentSchedulerDoctorChanneling() {
           if (isSameEmployee && isDiffResource) return false;
           const evStart = moment(ev.start).toDate();
           const evEnd = moment(ev.end).toDate();
-          return isSameEmployee && st < evEnd && et > evStart;
+          // Inclusive bounds so a zero-gap back-to-back booking still counts as a conflict.
+          return isSameEmployee && st <= evEnd && et >= evStart;
         });
-        if (employeeConflict && !isConfirmed) {
-          showBookingWarning(
-            `${selEmp.fullName} already has an appointment from ${moment(employeeConflict.start).format("h:mm A")} to ${moment(employeeConflict.end).format("h:mm A")} on this date.`,
+        // Employee double-booking is never overridable, so this always blocks (no "&& !isConfirmed":
+        // confirming an earlier shift warning must not let an employee clash slip through too).
+        if (employeeConflict) {
+          const conflictToken = employeeConflict.extendedProps?.tokenNo;
+          showBlockingError(
+            `${selEmp.fullName} already has an appointment from ${moment(employeeConflict.start).format("h:mm A")} to ${moment(employeeConflict.end).format("h:mm A")} on this date` +
+              (conflictToken ? ` (Token ${conflictToken})` : "") +
+              ".",
           );
           return;
         }
