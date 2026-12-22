@@ -30,7 +30,7 @@ import {
     fetchShiftsData,
 } from '../../services/appointmentSchedulerApi.js';
 import { ConfirmationModal } from '../confirmationModal/confirmationModal.jsx';
-import { NotificationComponent } from '../notificationComponent/notificationComponent.jsx';
+import toast from 'react-hot-toast';
 import AppointmentModalComponent from '../appointmentModalComponent/appointmentModalComponent.jsx';
 import moment from 'moment';
 import { EmployeeDayOffsModal } from '../employeeDayOffsModal/employeeDayOffsModal.jsx';
@@ -76,7 +76,6 @@ function AppointmentSchedulerDoctorChanneling() {
     const [resources, setResources] = useState([]);
     const [selectedEventId, setSelectedEventId] = useState(null);
     const [selectedEmployee, setSelectedEmployee] = useState(null);
-    const [notification, setNotification] = useState({ message: '', type: '' });
     const [formErrors, setFormErrors] = useState({
         customerName: false,
         contactNo: false,
@@ -97,6 +96,9 @@ function AppointmentSchedulerDoctorChanneling() {
     const [actualSecondStartTime, setActualSecondStartTime] = useState(null);
     const [actualSecondEndTime, setActualSecondEndTime] = useState(null);
     const [isConfirmed, setIsConfirmed] = useState(false);
+    useEffect(() => {
+      if (!isConfirmModalOpenForValidation) toast.dismiss("booking-warning");
+    }, [isConfirmModalOpenForValidation]);
     const [isClickedHandleSubmit, setIsClickedHandleSubmit] = useState(false);
     const [isEventDrop, setIsEventDrop] = useState(false);
 
@@ -305,7 +307,7 @@ function AppointmentSchedulerDoctorChanneling() {
 
         setIsClickedHandleSubmit(true);
         if (event) event.preventDefault();
-        setNotification({ message: '', type: '' });
+        toast.dismiss();
 
         const errors = {
             customerName: !appointmentData.customerName,
@@ -333,7 +335,7 @@ function AppointmentSchedulerDoctorChanneling() {
                     return isSameEmployee && (st < evEnd && et > evStart);
                 });
                 if (isOverlap && !isConfirmed) {
-                    setNotification({ message: 'The selected room is already in use during this time slot.', type: 'error' });
+                    toast.error('The selected room is already in use during this time slot.', { id: 'booking-warning', duration: Infinity });
                     setIsConfirmModalOpenForValidation(true);
                     return;
                 }
@@ -341,7 +343,7 @@ function AppointmentSchedulerDoctorChanneling() {
                 const scheduleDate = moment(appointmentData.scheduleDate).toDate();
                 const empSchedule = await fetchEmployeeSchedule(selEmp.id, scheduleDate);
                 if (!empSchedule && !isConfirmed) {
-                    setNotification({ message: 'The selected employee is not available on the selected date.', type: 'error' });
+                    toast.error('The selected employee is not available on the selected date.', { id: 'booking-warning', duration: Infinity });
                     setIsConfirmModalOpenForValidation(true);
                     return;
                 }
@@ -350,7 +352,7 @@ function AppointmentSchedulerDoctorChanneling() {
                     const stStr = st.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
                     const etStr = et.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
                     if (!isWithinWorkHours(stStr, etStr, empSchedule.shiftMaster.fromTime, empSchedule.shiftMaster.toTime) && !isConfirmed) {
-                        setNotification({ message: `Appointment time does not align with ${selEmp.fullName}'s working hours.`, type: 'error' });
+                        toast.error(`Appointment time does not align with ${selEmp.fullName}'s working hours.`, { id: 'booking-warning', duration: Infinity });
                         setIsConfirmModalOpenForValidation(true);
                         return;
                     }
@@ -439,7 +441,7 @@ function AppointmentSchedulerDoctorChanneling() {
         });
         setSelectedEventId(null);
         setSelectedEmployee(null);
-        setNotification({ message: '', type: '' });
+        toast.dismiss();
         setFormErrors({ customerName: false, contactNo: false, treatmentTypeId: false, scheduleDate: false });
         setDropEvent([]);
         setModalIsOpen(false);
@@ -625,11 +627,6 @@ function AppointmentSchedulerDoctorChanneling() {
 
     return (
         <div>
-            <NotificationComponent
-                message={notification.message}
-                type={notification.type}
-                onClose={() => setNotification({ message: '', type: '' })}
-            />
             <SchedulerLegend />
             <div className="scheduler-grid">
               <FullCalendar
@@ -681,11 +678,6 @@ function AppointmentSchedulerDoctorChanneling() {
                             </div>
                         </div>
 
-                        <NotificationComponent
-                            message={notification.message}
-                            type={notification.type}
-                            onClose={() => setNotification({ message: '', type: '' })}
-                        />
 
                         <form onSubmit={handleSubmit} className="modal-appoinment-body modal-body custom-modal-body">
                             <div className="container-fluid">

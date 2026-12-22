@@ -1,24 +1,9 @@
 import React from "react";
 import logoImage from "../../assets/images/ayu_lanka_logo.png"; // Update the logo to a hospital logo
 import "./login.css";
-import ToastMessage from "../toastMessage/toastMessage.js";
 function template() {
   return (
     <div className="container-wrapper-login">
-      {/* Error Toast */}
-      <ToastMessage
-        show={this.state.showErrorToast}
-        onClose={() => this.setState({ showErrorToast: false })}
-        type="danger"
-        message={this.state.errorMessageToast}
-      />
-      {/* Success Toast */}
-      <ToastMessage
-        show={this.state.showSuccessToast}
-        onClose={() => this.setState({ showSuccessToast: false })}
-        type="success"
-        message={this.state.successMessageToast}
-      />
       <div className="container container-main">
         <div className="row">
           <div className="col-lg-8">

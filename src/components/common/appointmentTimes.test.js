@@ -1,4 +1,4 @@
-import { appointmentTimeErrors, isWithinWorkingHours, workingHoursError, cardTimes, primaryEnd } from "./appointmentTimes";
+import { appointmentTimeErrors, isWithinWorkingHours, workingHoursError, cardTimes, primaryEnd, estimatedEndTime } from "./appointmentTimes";
 
 test("working hours are 7:00 AM to 11:00 PM inclusive", () => {
   expect(isWithinWorkingHours("07:00:00")).toBe(true);
@@ -52,4 +52,16 @@ describe("cardTimes", () => {
     const { start, primaryMs } = cardTimes({ ...booked, ...primary, actualToTimeSecond: "13:40:00" });
     expect(hm(primaryEnd({ start, extendedProps: { primaryMs } }))).toBe("12:27");
   });
+});
+
+test("estimated end is the start plus the selected treatments' durations", () => {
+  const types = [
+    { id: 1, durationHours: 1, durationMinutes: 15 },
+    { id: 2, durationHours: null, durationMinutes: 30 },
+    { id: 3, durationHours: 2, durationMinutes: 0 },
+  ];
+  const start = new Date(2026, 11, 22, 10, 0);
+  expect(estimatedEndTime(start, types, [1, 2])).toEqual(new Date(2026, 11, 22, 11, 45));
+  expect(estimatedEndTime(start, types, [])).toEqual(start);
+  expect(estimatedEndTime(null, types, [1])).toBeNull();
 });

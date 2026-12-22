@@ -31,7 +31,7 @@ import {
   fetchShiftsData,
 } from "../../services/appointmentSchedulerApi.js";
 import { ConfirmationModal } from "../confirmationModal/confirmationModal.jsx";
-import { NotificationComponent } from "../notificationComponent/notificationComponent.jsx";
+import toast from "react-hot-toast";
 import AppointmentModalComponent from "../appointmentModalComponent/appointmentModalComponent.jsx";
 import moment from "moment";
 import { EmployeeDayOffsModal } from "../employeeDayOffsModal/employeeDayOffsModal.jsx";
@@ -74,7 +74,6 @@ function AppointmentSchedulerPrimeCare() {
   const [resources, setResources] = useState([]);
   const [selectedEventId, setSelectedEventId] = useState(null);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
-  const [notification, setNotification] = useState({ message: "", type: "" });
   const [formErrors, setFormErrors] = useState({
     customerName: false,
     contactNo: false,
@@ -96,6 +95,9 @@ function AppointmentSchedulerPrimeCare() {
   const [actualSecondStartTime, setActualSecondStartTime] = useState(null);
   const [actualSecondEndTime, setActualSecondEndTime] = useState(null);
   const [isConfirmed, setIsConfirmed] = useState(false);
+  useEffect(() => {
+    if (!isConfirmModalOpenForValidation) toast.dismiss("booking-warning");
+  }, [isConfirmModalOpenForValidation]);
   const [isClickedHandleSubmit, setIsClickedHandleSubmit] = useState(false);
   const [isEventDrop, setIsEventDrop] = useState(false);
 
@@ -371,7 +373,7 @@ function AppointmentSchedulerPrimeCare() {
     setIsClickedHandleSubmit(true);
     if (event) event.preventDefault();
 
-    setNotification({ message: "", type: "" });
+    toast.dismiss();
 
     // Check required fields and set errors
     const errors = {
@@ -399,10 +401,7 @@ function AppointmentSchedulerPrimeCare() {
       setSelectedEmployee(selectedEmployee);
 
       if (!selectedEmployee) {
-        setNotification({
-          message: "Selected employee is invalid.",
-          type: "error",
-        });
+        toast.error("Selected employee is invalid.", { id: "scheduler-error" });
         return;
       }
 
@@ -448,10 +447,7 @@ function AppointmentSchedulerPrimeCare() {
 
       // Trigger the modal if there's an overlap and the user hasn't confirmed
       if (isOverlap && !isConfirmed) {
-        setNotification({
-          message: `The selected room is already in use during this time slot.`,
-          type: "error",
-        });
+        toast.error(`The selected room is already in use during this time slot.`, { id: "booking-warning", duration: Infinity });
         console.log("setIsConfirmModalOpenForValidation1");
         setIsConfirmModalOpenForValidation(true);
         return; // Stop form submission until user confirms
@@ -465,10 +461,7 @@ function AppointmentSchedulerPrimeCare() {
       );
 
       if (!employeeSchedule && !isConfirmed) {
-        setNotification({
-          message: `The selected employee is not available on the selected date.`,
-          type: "error",
-        });
+        toast.error(`The selected employee is not available on the selected date.`, { id: "booking-warning", duration: Infinity });
         console.log("setIsConfirmModalOpenForValidation2");
         setIsConfirmModalOpenForValidation(true);
         return;
@@ -517,10 +510,7 @@ function AppointmentSchedulerPrimeCare() {
         );
 
         if (!isValid && !isConfirmed) {
-          setNotification({
-            message: `The appointment time does not align with the ${selectedEmployee.fullName}'s working hours. Shift of the selected employee is ${employeeSchedule.shiftMaster.fromTime} - ${employeeSchedule.shiftMaster.toTime}`,
-            type: "error",
-          });
+          toast.error(`The appointment time does not align with the ${selectedEmployee.fullName}'s working hours. Shift of the selected employee is ${employeeSchedule.shiftMaster.fromTime} - ${employeeSchedule.shiftMaster.toTime}`, { id: "booking-warning", duration: Infinity });
           console.log("setIsConfirmModalOpenForValidation3");
           setIsConfirmModalOpenForValidation(true);
           return;
@@ -555,10 +545,7 @@ function AppointmentSchedulerPrimeCare() {
       });
 
       if (isResourceOverlap && !isConfirmed) {
-        setNotification({
-          message: `The selected room is already in use during this time slot.`,
-          type: "error",
-        });
+        toast.error(`The selected room is already in use during this time slot.`, { id: "booking-warning", duration: Infinity });
         console.log("setIsConfirmModalOpenForValidation4");
         setIsConfirmModalOpenForValidation(true);
         return;
@@ -689,7 +676,7 @@ function AppointmentSchedulerPrimeCare() {
     });
     setSelectedEventId(null);
     setSelectedEmployee(null);
-    setNotification({ message: "", type: "" });
+    toast.dismiss();
     setFormErrors({
       customerName: false,
       contactNo: false,
@@ -748,7 +735,7 @@ function AppointmentSchedulerPrimeCare() {
         );
 
         // if (!selectedTreatment || !selectedEmployee) {
-        //     setNotification({ message: "Selected treatment type or employee is invalid.", type: 'error' });
+        //     toast.error("Selected treatment type or employee is invalid.", { id: 'scheduler-error' });
         //     return;
         // }
 
@@ -792,10 +779,7 @@ function AppointmentSchedulerPrimeCare() {
 
         // Trigger the modal if there's an overlap and the user hasn't confirmed
         if (isOverlap && !isConfirmed) {
-          setNotification({
-            message: `The selected room is already in use during this time slot.`,
-            type: "error",
-          });
+          toast.error(`The selected room is already in use during this time slot.`, { id: "booking-warning", duration: Infinity });
           console.log("setIsConfirmModalOpenForValidation5");
           setIsConfirmModalOpenForValidation(true);
           return; // Stop form submission until user confirms
@@ -807,10 +791,7 @@ function AppointmentSchedulerPrimeCare() {
         );
 
         if (!employeeSchedule && !isConfirmed) {
-          setNotification({
-            message: `The selected employee is not available on the selected date.`,
-            type: "error",
-          });
+          toast.error(`The selected employee is not available on the selected date.`, { id: "booking-warning", duration: Infinity });
           console.log("setIsConfirmModalOpenForValidation6");
           setIsConfirmModalOpenForValidation(true);
           return;
@@ -853,10 +834,7 @@ function AppointmentSchedulerPrimeCare() {
           );
 
           if (!isValid && !isConfirmed) {
-            setNotification({
-              message: `The appointment time does not align with the ${selectedEmployee.fullName}'s working hours. Shift of the selected employee is ${employeeSchedule.shiftMaster.fromTime} - ${employeeSchedule.shiftMaster.toTime}`,
-              type: "error",
-            });
+            toast.error(`The appointment time does not align with the ${selectedEmployee.fullName}'s working hours. Shift of the selected employee is ${employeeSchedule.shiftMaster.fromTime} - ${employeeSchedule.shiftMaster.toTime}`, { id: "booking-warning", duration: Infinity });
             console.log("setIsConfirmModalOpenForValidation7");
             setIsConfirmModalOpenForValidation(true);
             return;
@@ -892,10 +870,7 @@ function AppointmentSchedulerPrimeCare() {
         });
 
         if (isResourceOverlap && !isConfirmed) {
-          setNotification({
-            message: `The selected room is already in use during this time slot.`,
-            type: "error",
-          });
+          toast.error(`The selected room is already in use during this time slot.`, { id: "booking-warning", duration: Infinity });
           console.log("setIsConfirmModalOpenForValidation8");
           setIsConfirmModalOpenForValidation(true);
           return;
@@ -1083,7 +1058,7 @@ function AppointmentSchedulerPrimeCare() {
     console.log("treatmentTypes", treatmentTypes);
 
     if (name === "startTime") {
-      setNotification({ message: "", type: "" });
+      toast.dismiss();
 
       // Check required fields and set errors
       const errors = {
@@ -1205,10 +1180,7 @@ function AppointmentSchedulerPrimeCare() {
       const appointmentDetails = await fetchAppointmentDetails(event.id);
 
       if (!appointmentDetails.scheduleDate) {
-        setNotification({
-          message: `Schedule date is missing in the appointment details.`,
-          type: "error",
-        });
+        toast.error(`Schedule date is missing in the appointment details.`, { id: "scheduler-error" });
         console.error("Schedule date is missing in the appointment details.");
         return;
       }
@@ -1247,10 +1219,7 @@ function AppointmentSchedulerPrimeCare() {
         (r) => r.id === appointmentDetails.locationId,
       );
       if (!foundResource) {
-        setNotification({
-          message: `Selected resource not found.`,
-          type: "error",
-        });
+        toast.error(`Selected resource not found.`, { id: "scheduler-error" });
         console.error("Selected resource not found.");
         return;
       }
@@ -1332,11 +1301,6 @@ function AppointmentSchedulerPrimeCare() {
 
   return (
     <div>
-      <NotificationComponent
-        message={notification.message}
-        type={notification.type}
-        onClose={() => setNotification({ message: "", type: "" })}
-      />
       <SchedulerLegend />
       <div className="scheduler-grid">
         <FullCalendar
@@ -1419,11 +1383,6 @@ function AppointmentSchedulerPrimeCare() {
               </div>
             </div>
 
-            <NotificationComponent
-              message={notification.message}
-              type={notification.type}
-              onClose={() => setNotification({ message: "", type: "" })}
-            />
             <form
               onSubmit={handleSubmit}
               className="modal-appoinment-body modal-body custom-modal-body"

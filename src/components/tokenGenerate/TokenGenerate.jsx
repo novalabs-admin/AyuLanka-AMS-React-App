@@ -12,7 +12,6 @@ import {
   searchPatients,
   createCustomer,
   fetchAppointmentsByDateRange,
-  fetchEmployeeSchedule,
   fetchTokensByDate,
   deleteAppointment,
   fetchEmployees,
@@ -22,16 +21,19 @@ import {
   fetchTreatmentTypesByLocation,
 } from "../../services/appointmentSchedulerApi.js";
 import { ConfirmationModal } from "../confirmationModal/confirmationModal.jsx";
-import { NotificationComponent } from "../notificationComponent/notificationComponent.jsx";
 import AppointmentModalComponent from "../appointmentModalComponent/appointmentModalComponent.jsx";
 import moment from "moment";
+import toast from "react-hot-toast";
 import { Autocomplete, TextField } from "@mui/material";
 import { ConfirmationModalForValidation } from "../confirmationModalForValidation/confirmationModalForValidation.jsx";
 import CreatableSelect from "react-select/creatable";
 import CreateCustomerModal, {
   LOCAL_COUNTRY_ID,
 } from "../modalComponent/createCustomerModal.jsx";
-import { appointmentTimeErrors } from "../common/appointmentTimes";
+import {
+  appointmentTimeErrors,
+  estimatedEndTime,
+} from "../common/appointmentTimes";
 
 Modal.setAppElement("#root");
 
@@ -88,8 +90,7 @@ function TokenGenerate() {
   const [selectedResource, setSelectedResource] = useState({});
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
   const [isConfirmIssueOpen, setIsConfirmIssueOpen] = useState(false);
-  const [isConfirmModalOpenForValidation, setIsConfirmModalOpenForValidation] =
-    useState(false);
+  const [nextWarning, setNextWarning] = useState(""); // what the backend asks the user to confirm
   const [showModal, setShowModal] = useState(false);
   const [modalContent, setModalContent] = useState({ type: "", message: "" });
   const [appointmentData, setAppointmentData] = useState({
@@ -119,7 +120,6 @@ function TokenGenerate() {
     useState([]);
   const [selectedEventId, setSelectedEventId] = useState(null);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
-  const [notification, setNotification] = useState({ message: "", type: "" });
   const [formErrors, setFormErrors] = useState({
     customerName: false,
     contactNo: false,
@@ -133,7 +133,6 @@ function TokenGenerate() {
   const [actualEndTime, setActualEndTime] = useState(null);
   const [actualSecondStartTime, setActualSecondStartTime] = useState(null);
   const [actualSecondEndTime, setActualSecondEndTime] = useState(null);
-  const [isConfirmed, setIsConfirmed] = useState(false);
   const [isClickedHandleSubmit, setIsClickedHandleSubmit] = useState(false);
 
   // Drop stale customer/contact errors once the user picks a customer or edits the number
@@ -160,6 +159,7 @@ function TokenGenerate() {
   const [nextAppointmentData, setNextAppointmentData] =
     useState(emptyNextAppointment);
   const [availableLocations, setAvailableLocations] = useState([]);
+  const [nextClash, setNextClash] = useState(null);
   const [loadingTokens, setLoadingTokens] = useState(false);
 
   const [patientOptions, setPatientOptions] = useState([]);
@@ -254,6 +254,20 @@ function TokenGenerate() {
   }
   const nextFieldError = (field) =>
     showNextFieldErrors ? nextFieldErrors[field] : undefined;
+  const nextSlotKey = [
+    nextAppointmentData.employeeId,
+    nextAppointmentData.scheduleDate,
+    nextAppointmentData.startTime,
+    nextAppointmentData.endTime,
+  ].join("|");
+  const nextEmployeeError =
+    nextClash?.slot === nextSlotKey ? nextClash.message : null;
+  // the toast goes away with the red dropdown: another employee, date or time, or the window closed
+  useEffect(() => {
+    if (!nextEmployeeError || !isNextAppointmentModalOpen) {
+      toast.dismiss("next-employee-clash");
+    }
+  }, [nextEmployeeError, isNextAppointmentModalOpen]);
   const canSubmitNext =
     nextTokensStatus === "ready" && !nextTokenError && !isSubmittingNext;
 
@@ -267,6 +281,7 @@ function TokenGenerate() {
       console.log("tokens:", tokens);
     } catch (err) {
       console.error("Failed to fetch tokens:", err);
+      toast.error("Could not load the latest tokens.", { id: "tokens-load" });
     } finally {
       setLoadingTokens(false);
     }
@@ -683,7 +698,6 @@ function TokenGenerate() {
     console.log("treatmentTypes", treatmentTypes);
 
     if (name === "startTime") {
-      setNotification({ message: "", type: "" });
       setFormErrors((prev) => ({ ...prev, startTime: !date }));
       setStartTime(date);
 
@@ -751,7 +765,6 @@ function TokenGenerate() {
     console.log("treatmentTypes", treatmentTypes);
 
     if (name === "startTime") {
-      setNotification({ message: "", type: "" });
 
       if (!date) {
         setNextAppointmentData((prevState) => ({
@@ -762,35 +775,11 @@ function TokenGenerate() {
         return;
       }
 
-      let totalDurationMilliseconds = 0; // Initialize total duration for multiple treatments
-
-      // Iterate over the selected treatment type IDs
-      (nextAppointmentData.treatmentTypeId || []).forEach((option) => {
-        // Find the treatment that matches the selected treatmentTypeId inside the treatmentType object
-        const selectedTreatment = treatmentTypes.find((t) => t.id == option);
-        console.log(
-          `Dropdown changed: treatmentTypeId = ${option}, selectedTreatment = `,
-          selectedTreatment,
-        ); // Debugging line
-
-        if (selectedTreatment) {
-          let durationMilliseconds = 0;
-
-          const { durationHours, durationMinutes } = selectedTreatment; // Destructure duration fields
-
-          if (durationHours || durationMinutes) {
-            // Calculate duration in milliseconds
-            durationMilliseconds =
-              (durationHours * 3600 + (durationMinutes || 0) * 60) * 1000;
-
-            // Accumulate total duration
-            totalDurationMilliseconds += durationMilliseconds;
-          }
-        }
-      });
-
-      // Calculate new end time based on the total duration
-      const newEndTime = new Date(date.getTime() + totalDurationMilliseconds);
+      const newEndTime = estimatedEndTime(
+        date,
+        treatmentTypes,
+        nextAppointmentData.treatmentTypeId,
+      );
       setEndTime(newEndTime);
 
       // Update the appointmentData state with the new startTime and calculated endTime
@@ -919,7 +908,6 @@ function TokenGenerate() {
     setIsClickedHandleSubmit(true);
     if (event) event.preventDefault();
 
-    setNotification({ message: "", type: "" });
 
     const isValidContactNo = (value) => /^(0\d{9}|\d{9})$/.test(value);
 
@@ -1021,11 +1009,6 @@ function TokenGenerate() {
     };
 
     console.log("appointmentDataToSend", appointmentDataToSend);
-    console.log(
-      "isConfirmModalOpenForValidation",
-      isConfirmModalOpenForValidation,
-    );
-    //if(!isConfirmModalOpenForValidation) {
     try {
       const createdAppointment = await addAppointment(appointmentDataToSend);
       console.log("Appointment created:", createdAppointment);
@@ -1081,21 +1064,21 @@ function TokenGenerate() {
   };
 
   // The in-flight flag disables the button, so a double click cannot send two requests.
-  const handleNextAppointmentSubmit = async () => {
+  const handleNextAppointmentSubmit = async (ignoreWarnings) => {
     if (isSubmittingNext) return;
     setIsSubmittingNext(true);
     try {
-      await submitNextAppointment();
+      // the button passes its click event here, so only an explicit true skips the warnings
+      await submitNextAppointment(ignoreWarnings === true);
     } finally {
       setIsSubmittingNext(false);
     }
   };
 
-  const submitNextAppointment = async () => {
+  const submitNextAppointment = async (ignoreWarnings) => {
     const {
       scheduleDate,
       startTime,
-      endTime,
       treatmentTypeId,
       locationType,
       customerName,
@@ -1171,152 +1154,6 @@ function TokenGenerate() {
         .padStart(2, "0")}-${d.getDate().toString().padStart(2, "0")}`;
     };
 
-    const scheduleDateFormatted = formatDateOnly(
-      nextAppointmentData.scheduleDate,
-    );
-    const existingAppointments = await fetchAppointmentsByDateRange(
-      scheduleDateFormatted,
-      scheduleDateFormatted,
-    );
-    setCurrentEvents(existingAppointments);
-
-    if (nextAppointmentData.employeeId) {
-      // Find the selected employee
-      // const selectedTreatment = treatmentTypes.find(type => type.id.toString() === appointmentData.treatmentTypeId);
-      const selectedEmployee = employees.find(
-        (emp) => emp.id.toString() === nextAppointmentData.employeeId,
-      );
-      setSelectedEmployee(selectedEmployee);
-
-      if (!selectedEmployee) {
-        setNotification({
-          message: "Selected employee is invalid.",
-          type: "error",
-        });
-        return;
-      }
-
-      const employeeSchedule = await fetchEmployeeSchedule(
-        selectedEmployee.id,
-        nextAppointmentData.scheduleDate,
-      );
-
-      if (!employeeSchedule && !isConfirmed) {
-        setNotification({
-          message: `The selected employee is not available on the selected date.`,
-          type: "error",
-        });
-        console.log("setIsConfirmModalOpenForValidation2");
-        setIsConfirmModalOpenForValidation(true);
-        return;
-      }
-
-      const st = new Date(startTime);
-      const ed = new Date(endTime);
-
-      // Extract the time part in 24-hour format (HH:mm:ss)
-      const startTimeString = st.toLocaleTimeString("en-GB", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false, // 24-hour format
-      });
-
-      const endTimeString = ed.toLocaleTimeString("en-GB", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false, // 24-hour format
-      });
-
-      if (employeeSchedule) {
-        const convertedFromShift = employeeSchedule.shiftMaster.fromTime;
-        const convertedToShift = employeeSchedule.shiftMaster.toTime;
-
-        console.log("startTime:", startTime);
-        console.log("endTime:", endTime);
-        console.log("startTimeString:", startTimeString);
-        console.log("endTimeString:", endTimeString);
-        console.log(
-          "employeeSchedule.shiftMaster.fromTime:",
-          employeeSchedule.shiftMaster.fromTime,
-        );
-        console.log(
-          "employeeSchedule.shiftMaster.toTime:",
-          employeeSchedule.shiftMaster.toTime,
-        );
-
-        const isValid = isWithinWorkHours(
-          startTimeString,
-          endTimeString,
-          convertedFromShift,
-          convertedToShift,
-        );
-
-        if (!isValid && !isConfirmed) {
-          setNotification({
-            message: `The appointment time does not align with the ${selectedEmployee.fullName}'s working hours. Shift of the selected employee is ${employeeSchedule.shiftMaster.fromTime} - ${employeeSchedule.shiftMaster.toTime}`,
-            type: "error",
-          });
-          console.log("setIsConfirmModalOpenForValidation3");
-          setIsConfirmModalOpenForValidation(true);
-          return;
-        }
-      }
-    }
-
-    // Check for overlapping appointments within the same resource (e.g., room, machine)
-    if (nextAppointmentData.locationId) {
-      const safeStart = ensureTimeString(nextAppointmentData.startTime);
-      const safeEnd = ensureTimeString(nextAppointmentData.endTime);
-
-      const newStart = combineDateAndTime(
-        nextAppointmentData.scheduleDate,
-        safeStart,
-      );
-      const newEnd = combineDateAndTime(
-        nextAppointmentData.scheduleDate,
-        safeEnd,
-      );
-
-      const isResourceOverlap = existingAppointments.some((event, index) => {
-        // Skip same event when editing
-        if (
-          nextAppointmentData.id &&
-          event.id.toString() === nextAppointmentData.id.toString()
-        ) {
-          console.log("Skipping same event");
-          return false;
-        }
-
-        const sameLocation = event.locationId == nextAppointmentData.locationId;
-
-        if (!sameLocation) return false;
-
-        const eventStart = combineDateAndTime(
-          event.scheduleDate,
-          event.fromTime,
-        );
-        const eventEnd = combineDateAndTime(event.scheduleDate, event.toTime);
-
-        const isStartWithinEvent =
-          newStart >= eventStart && newStart < eventEnd;
-        const isEndWithinEvent = newEnd > eventStart && newEnd <= eventEnd;
-        const isEventWithinNew = eventStart >= newStart && eventEnd <= newEnd;
-
-        return isStartWithinEvent || isEndWithinEvent || isEventWithinNew;
-      });
-
-      if (isResourceOverlap && !isConfirmed) {
-        setNotification({
-          message: `The selected room is already in use during this time slot.`,
-          type: "error",
-        });
-        setIsConfirmModalOpenForValidation(true);
-        return;
-      }
-    }
-
     const appointmentDataToSend = {
       Id: 0,
       ScheduleDate: formatDateOnly(nextAppointmentData.scheduleDate),
@@ -1341,6 +1178,7 @@ function TokenGenerate() {
       appoinmentTreatments: treatmentModels,
       ParentAppointmentScheduleId: appointmentData.id, // link to current appointment
       IsNeededToFollowUp: nextAppointmentData.isNeededToFollowUp,
+      IgnoreWarnings: ignoreWarnings,
     };
 
     try {
@@ -1355,9 +1193,21 @@ function TokenGenerate() {
     } catch (error) {
       console.error("Failed to create appointment:", error);
 
+      // Nothing was saved: the user may confirm and save anyway
+      if (error.response?.status === 409 && error.response.data?.warning) {
+        setNextWarning(error.response.data.message);
+        return;
+      }
+
       // 🔹 Backend validation error (400)
       if (error.response?.status == 400 && error.response.data) {
         const { message, field } = error.response.data;
+
+        if (field === "employeeId") {
+          setNextClash({ slot: nextSlotKey, message });
+          toast.error(message, { id: "next-employee-clash" });
+          return;
+        }
 
         if (field) {
           setNextAppBackendErrors({ [field]: message });
@@ -1401,10 +1251,6 @@ function TokenGenerate() {
     return newDate;
   };
 
-  function isWithinWorkHours(appStart, appEnd, workStart, workEnd) {
-    return appStart >= workStart && appEnd <= workEnd;
-  }
-
   // Re-read what the screen shows after a save/delete, in place (no page reload).
   const refreshAppointments = async () => {
     await loadBookedTokens();
@@ -1436,7 +1282,6 @@ function TokenGenerate() {
     });
     setSelectedEventId(null);
     setSelectedEmployee(null);
-    setNotification({ message: "", type: "" });
     setFormErrors({
       customerName: false,
       contactNo: false,
@@ -1449,7 +1294,6 @@ function TokenGenerate() {
     setModalIsOpen(false);
     setSelectedResource({});
     setIsConfirmModalOpen(false);
-    setIsConfirmModalOpenForValidation(false);
     if (!keepResultModal) {
       setShowModal(false);
       setModalContent({ type: "", message: "" });
@@ -1460,7 +1304,6 @@ function TokenGenerate() {
     setActualEndTime(null);
     setActualSecondStartTime(null);
     setActualSecondEndTime(null);
-    setIsConfirmed(false);
     setIsClickedHandleSubmit(false);
   };
 
@@ -1490,13 +1333,6 @@ function TokenGenerate() {
     }
     setIsConfirmModalOpen(false); // Close the confirmation modal
     setModalIsOpen(false); // Close the main modal
-  };
-
-  const handleValidationConfirmation = async () => {
-    console.log("handleValidationConfirmation");
-    setIsConfirmModalOpenForValidation(false); // Close the confirmation modal
-    setModalIsOpen(false); // Close the main modal
-    setIsConfirmed(true);
   };
 
   // OK / X on the success-or-error popup. It used to share closeModal (which opens the delete
@@ -1536,6 +1372,8 @@ function TokenGenerate() {
     setNextTakenTokens([]);
     setNextTokensStatus("idle");
     setShowNextFieldErrors(false);
+    setNextClash(null);
+    setNextWarning("");
     setIsNextAppointmentModalOpen(true);
   };
 
@@ -1615,6 +1453,21 @@ function TokenGenerate() {
     nextAppointmentData.treatmentTypeId,
   );
 
+  const showNextEnd =
+    !!nextAppointmentData.endTime &&
+    nextAppointmentData.treatmentTypeId.length > 0;
+  const nextMinutes = showNextEnd
+    ? Math.round(
+        (nextAppointmentData.endTime - nextAppointmentData.startTime) / 60000,
+      )
+    : 0;
+  const nextDuration = [
+    nextMinutes >= 60 && `${Math.floor(nextMinutes / 60)} h`,
+    nextMinutes % 60 > 0 && `${nextMinutes % 60} min`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   const handleCreateCustomer = async () => {
     try {
       setIsCreatingCustomer(true);
@@ -1665,6 +1518,15 @@ function TokenGenerate() {
           }}
           className="border rounded p-1"
         />
+        <button
+          type="button"
+          className="btn btn-outline-primary btn-sm w-auto ms-2 align-text-bottom"
+          onClick={refreshAppointments}
+          disabled={loadingTokens}
+        >
+          <i className="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+          Refresh
+        </button>
       </h2>
       <br />
 
@@ -2279,22 +2141,31 @@ function TokenGenerate() {
         contentLabel="Create Next Appointment"
       >
         <div className="modal-dialog modal-lg">
-          <NotificationComponent
-            message={notification.message}
-            type={notification.type}
-            onClose={() => setNotification({ message: "", type: "" })}
-          />
           <div
             className="modal-content custom-modal-content d-flex flex-column p-0 overflow-hidden"
             style={{ maxHeight: "90vh" }}
           >
-            <div className="modal-header custom-modal-header d-flex align-items-center gap-3 flex-shrink-0 px-3 py-2">
-              <h5 className="modal-title m-0 fs-5 fw-semibold text-nowrap">
-                Create Next Appointment
-              </h5>
-              <div className="flex-grow-1">
+            <div className="modal-header custom-modal-header d-flex align-items-start justify-content-between gap-3 flex-shrink-0 px-4 py-3">
+              <div>
+                <h5 className="modal-title m-0 fs-5 fw-semibold">
+                  Create Next Appointment
+                </h5>
+                <div className="mt-2 fw-semibold">
+                  {nextAppointmentData.customerName}
+                </div>
+                <div className="text-muted small">
+                  {nextAppointmentData.contactNo}
+                </div>
+              </div>
+              <div className="text-center flex-shrink-0" style={{ width: 200 }}>
+                <label
+                  htmlFor="tokenNo"
+                  className="form-label small text-uppercase text-muted fw-semibold mb-1"
+                >
+                  Token No
+                </label>
                 <input
-                  className={`form-control text-center fs-5 fw-bold${
+                  className={`form-control text-center fs-4 fw-bold${
                     nextTokenError || nextAppBackendErrors.tokenNo
                       ? " is-invalid"
                       : ""
@@ -2307,7 +2178,9 @@ function TokenGenerate() {
                   placeholder={
                     nextTokensStatus === "loading"
                       ? "Checking..."
-                      : "No free token"
+                      : nextTokensStatus === "idle"
+                        ? "Pick a time"
+                        : "No free token"
                   }
                   value={nextAppointmentData.tokenNo ?? ""}
                   onChange={(e) => {
@@ -2324,160 +2197,70 @@ function TokenGenerate() {
                   </div>
                 )}
               </div>
-              {/* <button
-                type="button"
-                className="btn-close"
-                aria-label="Close"
-                onClick={() => setIsNextAppointmentModalOpen(false)}
-              /> */}
             </div>
 
-            <div className="flex-grow-1 overflow-auto px-3 py-3">
-              <h6 className="text-uppercase text-muted fw-semibold small border-bottom pb-1 mb-3">
-                Customer
-              </h6>
-              <div className="row g-3 mb-4">
-                <div className="col-md-6">
-                  <label className="form-label">Customer Name</label>
-                  <input
-                    type="text"
-                    className="form-control bg-light"
-                    value={nextAppointmentData.customerName}
-                    readOnly
-                  />
-                </div>
-                <div className="col-md-6">
-                  <label className="form-label">Contact Number</label>
-                  <input
-                    type="text"
-                    className="form-control bg-light"
-                    value={nextAppointmentData.contactNo}
-                    readOnly
-                  />
-                </div>
-              </div>
-
+            <div className="flex-grow-1 overflow-auto px-4 py-3">
               <h6 className="text-uppercase text-muted fw-semibold small border-bottom pb-1 mb-3">
                 Treatment
               </h6>
-              <div className="row g-3 mb-4">
-                <div className="col-12">
-                  <label className="form-label">Treatment Type(s)</label>
-                  <Autocomplete
-                    multiple
-                    size="small"
-                    // login.css sets `button { width: 100% }`, which stacks these icons
-                    slotProps={{
-                      clearIndicator: { className: "w-auto" },
-                      popupIndicator: { className: "w-auto" },
-                    }}
-                    options={treatmentTypes}
-                    getOptionLabel={treatmentLabel}
-                    value={treatmentTypes.filter((type) =>
-                      nextAppointmentData.treatmentTypeId.includes(type.id),
-                    )}
-                    onChange={(event, value) =>
-                      setNextAppointmentData({
-                        ...nextAppointmentData,
-                        treatmentTypeId: value.map((v) => v.id),
-                      })
-                    }
-                    renderInput={(params) => (
-                      <TextField
-                        {...params}
-                        variant="outlined"
-                        error={!!nextFieldError("treatmentTypeId")}
-                        placeholder={
-                          nextAppointmentData.treatmentTypeId.length
-                            ? ""
-                            : "Select treatment type(s)"
-                        }
-                      />
-                    )}
-                    required
-                  />
-                  {nextFieldError("treatmentTypeId") && (
-                    <div
-                      className="next-field-error"
-                      style={{ color: "red", fontSize: "14px" }}
-                    >
-                      {nextFieldError("treatmentTypeId")}
-                    </div>
+              <div className="mb-4">
+                <Autocomplete
+                  multiple
+                  size="small"
+                  // login.css sets `button { width: 100% }`, which stacks these icons
+                  slotProps={{
+                    clearIndicator: { className: "w-auto" },
+                    popupIndicator: { className: "w-auto" },
+                  }}
+                  options={treatmentTypes}
+                  getOptionLabel={treatmentLabel}
+                  value={treatmentTypes.filter((type) =>
+                    nextAppointmentData.treatmentTypeId.includes(type.id),
                   )}
-                  {nextAppointmentData.treatmentTypeId.length > 0 && (
-                    <EstimatedFee amount={nextEstimatedFee} />
+                  onChange={(event, value) => {
+                    const ids = value.map((v) => v.id);
+                    setNextAppointmentData({
+                      ...nextAppointmentData,
+                      treatmentTypeId: ids,
+                      endTime: estimatedEndTime(
+                        nextAppointmentData.startTime,
+                        treatmentTypes,
+                        ids,
+                      ),
+                    });
+                  }}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      variant="outlined"
+                      error={!!nextFieldError("treatmentTypeId")}
+                      placeholder={
+                        nextAppointmentData.treatmentTypeId.length
+                          ? ""
+                          : "Select treatment type(s)"
+                      }
+                    />
                   )}
-                </div>
+                  required
+                />
+                {nextFieldError("treatmentTypeId") && (
+                  <div
+                    className="next-field-error"
+                    style={{ color: "red", fontSize: "14px" }}
+                  >
+                    {nextFieldError("treatmentTypeId")}
+                  </div>
+                )}
+                {nextAppointmentData.treatmentTypeId.length > 0 && (
+                  <EstimatedFee amount={nextEstimatedFee} />
+                )}
               </div>
 
               <h6 className="text-uppercase text-muted fw-semibold small border-bottom pb-1 mb-3">
-                Schedule
+                Date &amp; Time
               </h6>
               <div className="row g-3 mb-4">
-                <div className="col-md-6">
-                  <label className="form-label">Location Type</label>
-                  <select
-                    className="form-select"
-                    value={nextAppointmentData.locationType}
-                    onChange={(e) =>
-                      setNextAppointmentData({
-                        ...nextAppointmentData,
-                        locationType: e.target.value,
-                      })
-                    }
-                  >
-                    <option value="1">Prime Care</option>
-                    <option value="2">Elite Care</option>
-                  </select>
-                </div>
-                {nextAppointmentData.locationType == "2" && (
-                  <div className="col-md-6">
-                    <label className="form-label">Treatment Location</label>
-                    <select
-                      className="form-select"
-                      value={nextAppointmentData.locationId}
-                      onChange={(e) =>
-                        setNextAppointmentData({
-                          ...nextAppointmentData,
-                          locationId: e.target.value,
-                        })
-                      }
-                    >
-                      <option value="">Select Treatment Location</option>
-                      {availableLocations.map((location) => (
-                        <option key={location.id} value={location.id}>
-                          {location.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                <div className="col-12">
-                  <label htmlFor="employeeId" className="form-label">
-                    Employee
-                  </label>
-                  <select
-                    className={`form-select ${formErrors.employeeId ? "is-invalid" : ""}`}
-                    id="employeeId"
-                    name="employeeId"
-                    value={nextAppointmentData.employeeId}
-                    onChange={(e) =>
-                      setNextAppointmentData({
-                        ...nextAppointmentData,
-                        employeeId: e.target.value,
-                      })
-                    }
-                    required
-                  >
-                    <option value="">Select an Employee</option>
-                    {employees.map((emp) => (
-                      <option key={emp.id} value={emp.id}>
-                        {emp.employeeNumber} - {emp.callingName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="col-md-6">
+                <div className="col-md-4">
                   <label className="form-label">Schedule Date</label>
                   <DatePicker
                     wrapperClassName="w-100"
@@ -2500,7 +2283,7 @@ function TokenGenerate() {
                     </div>
                   )}
                 </div>
-                <div className="col-md-6">
+                <div className="col-md-4">
                   <label className="form-label">Start Time</label>
                   <input
                     type="time"
@@ -2526,11 +2309,108 @@ function TokenGenerate() {
                     </div>
                   )}
                 </div>
+                <div className="col-md-4">
+                  <label htmlFor="nextEndTime" className="form-label">
+                    Estimated End Time
+                  </label>
+                  <input
+                    type="text"
+                    id="nextEndTime"
+                    className="form-control bg-light fw-semibold"
+                    value={
+                      showNextEnd
+                        ? moment(nextAppointmentData.endTime).format("h:mm A")
+                        : ""
+                    }
+                    placeholder="--:-- --"
+                    readOnly
+                  />
+                  {nextDuration && (
+                    <div className="form-text">Duration {nextDuration}</div>
+                  )}
+                </div>
               </div>
 
               <h6 className="text-uppercase text-muted fw-semibold small border-bottom pb-1 mb-3">
-                Other
+                Location &amp; Staff
               </h6>
+              <div className="row g-3 mb-4">
+                <div className="col-md-4">
+                  <label className="form-label">Location Type</label>
+                  <select
+                    className="form-select"
+                    value={nextAppointmentData.locationType}
+                    onChange={(e) =>
+                      setNextAppointmentData({
+                        ...nextAppointmentData,
+                        locationType: e.target.value,
+                      })
+                    }
+                  >
+                    <option value="1">Prime Care</option>
+                    <option value="2">Elite Care</option>
+                  </select>
+                </div>
+                {nextAppointmentData.locationType == "2" && (
+                  <div className="col-md-4">
+                    <label className="form-label">Treatment Location</label>
+                    <select
+                      className="form-select"
+                      value={nextAppointmentData.locationId}
+                      onChange={(e) =>
+                        setNextAppointmentData({
+                          ...nextAppointmentData,
+                          locationId: e.target.value,
+                        })
+                      }
+                    >
+                      <option value="">Select Treatment Location</option>
+                      {availableLocations.map((location) => (
+                        <option key={location.id} value={location.id}>
+                          {location.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div
+                  className={
+                    nextAppointmentData.locationType == "2" ? "col-md-4" : "col-md-8"
+                  }
+                >
+                  <label htmlFor="employeeId" className="form-label">
+                    Employee
+                  </label>
+                  <select
+                    className={`form-select ${nextEmployeeError ? "is-invalid" : ""}`}
+                    id="employeeId"
+                    name="employeeId"
+                    value={nextAppointmentData.employeeId}
+                    onChange={(e) =>
+                      setNextAppointmentData({
+                        ...nextAppointmentData,
+                        employeeId: e.target.value,
+                      })
+                    }
+                    required
+                  >
+                    <option value="">Select an Employee</option>
+                    {employees.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.employeeNumber} - {emp.callingName}
+                      </option>
+                    ))}
+                  </select>
+                  {nextEmployeeError && (
+                    // shown as a toast; this copy is for screen readers, which skip
+                    // everything behind an open window
+                    <div className="visually-hidden" role="alert">
+                      {nextEmployeeError}
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <div className="form-check form-switch">
                 <input
                   className="form-check-input"
@@ -2613,9 +2493,13 @@ function TokenGenerate() {
       />
 
       <ConfirmationModalForValidation
-        isOpen={isConfirmModalOpenForValidation}
-        onClose={() => setIsConfirmModalOpenForValidation(false)}
-        onConfirm={handleValidationConfirmation}
+        isOpen={Boolean(nextWarning)}
+        bodyMessage={`${nextWarning} Do you still want to create the appointment?`}
+        onClose={() => setNextWarning("")}
+        onConfirm={() => {
+          setNextWarning("");
+          handleNextAppointmentSubmit(true);
+        }}
       />
 
       <AppointmentModalComponent
