@@ -84,3 +84,12 @@ export const cardTimes = (appointment) => {
 
 // End of the primary session of a card. A drag saves this as the booked end, never the secondary's time.
 export const primaryEnd = (event) => new Date(event.start.getTime() + event.extendedProps.primaryMs);
+
+// Booked end of a new appointment: the start plus the selected treatments' durations
+export const estimatedEndTime = (start, treatmentTypes, selectedIds) => {
+  if (!start) return null;
+  const minutes = treatmentTypes
+    .filter((type) => selectedIds.includes(type.id))
+    .reduce((sum, type) => sum + (type.durationHours || 0) * 60 + (type.durationMinutes || 0), 0);
+  return new Date(start.getTime() + minutes * 60000);
+};

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import template from "./login.jsx";
 import { login_api } from "../../services/userManagementApi.js";
 import { jwtDecode } from 'jwt-decode';
+import toast from "react-hot-toast";
 
 class login extends React.Component {
   constructor(props) {
@@ -11,10 +12,6 @@ class login extends React.Component {
       password: "",
       permissionId: 1,
       error: null,
-      showErrorToast: false,
-      showSuccessToast: false,
-      errorMessageToast: "",
-      successMessageToast: "",
       loading: false, // Flag to indicate loading state
     };
   }
@@ -76,11 +73,8 @@ class login extends React.Component {
           errorMessage = error.message;
         }
 
-        this.setState({
-          showErrorToast: true,
-          errorMessageToast: errorMessage,
-          loading: false,
-        });
+        toast.error(errorMessage);
+        this.setState({ loading: false });
       }
   };
 
