@@ -117,6 +117,12 @@ function AppointmentSchedulerPrimeCare() {
     setTimeout(() => setIsConfirmModalOpenForValidation(true), 300);
   };
 
+  // Employee double-booking is never overridable (unlike room/leave/shift warnings above),
+  // so it's just an error toast with no "proceed anyway" confirm window.
+  const showBlockingError = (message) => {
+    toast.error(message, { id: "booking-warning", duration: Infinity });
+  };
+
   // Fetch Employees and Treatment Types from API
   useEffect(() => {
     console.log("appointmentData scheduleDate", appointmentData);
@@ -470,9 +476,11 @@ function AppointmentSchedulerPrimeCare() {
         const eventEmployeeId = event.employeeId;
         const eventStart = moment(event.start).toDate();
         const eventEnd = moment(event.end).toDate();
+        // Inclusive bounds so a zero-gap back-to-back booking (one ends exactly
+        // when the other starts) still counts as a conflict for the same employee/room.
         const isStartWithinEvent =
-          startTime >= eventStart && startTime < eventEnd;
-        const isEndWithinEvent = endTime > eventStart && endTime <= eventEnd;
+          startTime >= eventStart && startTime <= eventEnd;
+        const isEndWithinEvent = endTime >= eventStart && endTime <= eventEnd;
         const isEventWithinNew = eventStart >= startTime && eventEnd <= endTime;
 
         // Check if the employee is the same but the resource is different
@@ -490,12 +498,16 @@ function AppointmentSchedulerPrimeCare() {
         );
       });
 
-      // Trigger the modal if there's an overlap and the user hasn't confirmed
-      if (employeeConflict && !isConfirmed) {
-        showBookingWarning(
-          `${selectedEmployee.fullName} already has an appointment from ${moment(employeeConflict.start).format("h:mm A")} to ${moment(employeeConflict.end).format("h:mm A")} on this date.`,
+      // Employee double-booking is never overridable, so this always blocks (no "&& !isConfirmed":
+      // confirming an earlier room/shift warning must not let an employee clash slip through too).
+      if (employeeConflict) {
+        const conflictToken = employeeConflict.extendedProps?.tokenNo;
+        showBlockingError(
+          `${selectedEmployee.fullName} already has an appointment from ${moment(employeeConflict.start).format("h:mm A")} to ${moment(employeeConflict.end).format("h:mm A")} on this date` +
+            (conflictToken ? ` (Token ${conflictToken})` : "") +
+            ".",
         );
-        return; // Stop form submission until user confirms
+        return;
       }
 
       const scheduleDate = moment(appointmentData.scheduleDate).toDate();
@@ -558,31 +570,42 @@ function AppointmentSchedulerPrimeCare() {
       }
     }
 
-    // Check for overlapping appointments within the same resource (e.g., room, machine)
+    // Check for overlapping appointments within the same resource (e.g., room, machine).
+    // "Doctor Room Waiting" / "Elite Care Waiting" are shared waiting areas, not exclusive
+    // rooms, so they're exempt from this check.
     if (appointmentData.resourceId) {
       const selectedResource = resources.find(
         (resource) => resource.id.toString() === appointmentData.resourceId,
       );
+      const isSharedWaitingArea =
+        selectedResource?.name === "Doctor Room Waiting" ||
+        selectedResource?.name === "Elite Care Waiting";
 
-      const resourceConflict = currentEvents.find((event) => {
-        if (
-          appointmentData.id &&
-          event.id.toString() === appointmentData.id.toString()
-        )
-          return false;
-        const eventResourceId = event.resourceId;
-        const eventStart = moment(event.start).toDate();
-        const eventEnd = moment(event.end).toDate();
-        const isStartWithinEvent =
-          startTime >= eventStart && startTime < eventEnd;
-        const isEndWithinEvent = endTime > eventStart && endTime <= eventEnd;
-        const isEventWithinNew = eventStart >= startTime && eventEnd <= endTime;
+      const resourceConflict = isSharedWaitingArea
+        ? null
+        : currentEvents.find((event) => {
+            if (
+              appointmentData.id &&
+              event.id.toString() === appointmentData.id.toString()
+            )
+              return false;
+            const eventResourceId = event.resourceId;
+            const eventStart = moment(event.start).toDate();
+            const eventEnd = moment(event.end).toDate();
+            // Inclusive bounds so a zero-gap back-to-back booking (one ends exactly
+            // when the other starts) still counts as a conflict for the same employee/room.
+            const isStartWithinEvent =
+              startTime >= eventStart && startTime <= eventEnd;
+            const isEndWithinEvent =
+              endTime >= eventStart && endTime <= eventEnd;
+            const isEventWithinNew =
+              eventStart >= startTime && eventEnd <= endTime;
 
-        return (
-          eventResourceId === appointmentData.resourceId &&
-          (isStartWithinEvent || isEndWithinEvent || isEventWithinNew)
-        );
-      });
+            return (
+              eventResourceId === appointmentData.resourceId &&
+              (isStartWithinEvent || isEndWithinEvent || isEventWithinNew)
+            );
+          });
 
       if (resourceConflict && !isConfirmed) {
         showBookingWarning(
@@ -791,7 +814,7 @@ function AppointmentSchedulerPrimeCare() {
         //     return;
         // }
 
-        const isOverlap = currentEvents.some((event) => {
+        const conflictingAppointment = currentEvents.find((event) => {
           if (
             appointmentData.id &&
             event.id.toString() === appointmentData.id.toString()
@@ -808,9 +831,11 @@ function AppointmentSchedulerPrimeCare() {
           const eventEmployeeId = event.employeeId;
           const eventStart = moment(event.start).toDate();
           const eventEnd = moment(event.end).toDate();
+          // Inclusive bounds so a zero-gap back-to-back booking (one ends exactly
+          // when the other starts) still counts as a conflict for the same employee/room.
           const isStartWithinEvent =
-            startTime >= eventStart && startTime < eventEnd;
-          const isEndWithinEvent = endTime > eventStart && endTime <= eventEnd;
+            startTime >= eventStart && startTime <= eventEnd;
+          const isEndWithinEvent = endTime >= eventStart && endTime <= eventEnd;
           const isEventWithinNew =
             eventStart >= startTime && eventEnd <= endTime;
 
@@ -829,15 +854,16 @@ function AppointmentSchedulerPrimeCare() {
           );
         });
 
-        // Trigger the modal if there's an overlap and the user hasn't confirmed
-        if (isOverlap && !isConfirmed) {
-          toast.error(
-            `The selected room is already in use during this time slot.`,
-            { id: "booking-warning", duration: Infinity },
+        // Employee double-booking is never overridable, so this always blocks (no
+        // "&& !isConfirmed": confirming an earlier room/shift warning must not let this slip through).
+        if (conflictingAppointment) {
+          const conflictToken = conflictingAppointment.extendedProps?.tokenNo;
+          showBlockingError(
+            `${selectedEmployee.fullName} already has an appointment during this time slot` +
+              (conflictToken ? ` (Token ${conflictToken})` : "") +
+              ".",
           );
-          console.log("setIsConfirmModalOpenForValidation5");
-          setIsConfirmModalOpenForValidation(true);
-          return; // Stop form submission until user confirms
+          return;
         }
 
         // No published roster for the date says nothing about availability (it may just not be
@@ -895,32 +921,42 @@ function AppointmentSchedulerPrimeCare() {
         }
       }
 
-      // Check for overlapping appointments within the same resource (e.g., room, machine)
+      // Check for overlapping appointments within the same resource (e.g., room, machine).
+      // "Doctor Room Waiting" / "Elite Care Waiting" are shared waiting areas, not exclusive
+      // rooms, so they're exempt from this check.
       if (appointmentData.resourceId) {
         const selectedResource = resources.find(
           (resource) => resource.id.toString() === appointmentData.resourceId,
         );
+        const isSharedWaitingArea =
+          selectedResource?.name === "Doctor Room Waiting" ||
+          selectedResource?.name === "Elite Care Waiting";
 
-        const isResourceOverlap = currentEvents.some((event) => {
-          if (
-            appointmentData.id &&
-            event.id.toString() === appointmentData.id.toString()
-          )
-            return false;
-          const eventResourceId = event.resourceId;
-          const eventStart = moment(event.start).toDate();
-          const eventEnd = moment(event.end).toDate();
-          const isStartWithinEvent =
-            startTime >= eventStart && startTime < eventEnd;
-          const isEndWithinEvent = endTime > eventStart && endTime <= eventEnd;
-          const isEventWithinNew =
-            eventStart >= startTime && eventEnd <= endTime;
+        const isResourceOverlap =
+          !isSharedWaitingArea &&
+          currentEvents.some((event) => {
+            if (
+              appointmentData.id &&
+              event.id.toString() === appointmentData.id.toString()
+            )
+              return false;
+            const eventResourceId = event.resourceId;
+            const eventStart = moment(event.start).toDate();
+            const eventEnd = moment(event.end).toDate();
+            // Inclusive bounds so a zero-gap back-to-back booking (one ends exactly
+            // when the other starts) still counts as a conflict for the same employee/room.
+            const isStartWithinEvent =
+              startTime >= eventStart && startTime <= eventEnd;
+            const isEndWithinEvent =
+              endTime >= eventStart && endTime <= eventEnd;
+            const isEventWithinNew =
+              eventStart >= startTime && eventEnd <= endTime;
 
-          return (
-            eventResourceId === appointmentData.resourceId &&
-            (isStartWithinEvent || isEndWithinEvent || isEventWithinNew)
-          );
-        });
+            return (
+              eventResourceId === appointmentData.resourceId &&
+              (isStartWithinEvent || isEndWithinEvent || isEventWithinNew)
+            );
+          });
 
         if (isResourceOverlap && !isConfirmed) {
           toast.error(
