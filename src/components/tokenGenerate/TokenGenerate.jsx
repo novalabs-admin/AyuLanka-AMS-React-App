@@ -64,6 +64,35 @@ export const EstimatedFee = ({ amount }) => (
   </div>
 );
 
+// Read-only end of the booking: what will be saved, worked out from the start time and the treatments
+export const EstimatedEndTime = ({ id, start, end, hasTreatments }) => {
+  const show = !!end && hasTreatments;
+  const minutes = show ? Math.round((end - start) / 60000) : 0;
+  const duration = [
+    minutes >= 60 && `${Math.floor(minutes / 60)} h`,
+    minutes % 60 > 0 && `${minutes % 60} min`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <>
+      <label htmlFor={id} className="form-label">
+        Estimated End Time
+      </label>
+      <input
+        type="text"
+        id={id}
+        className="form-control bg-light fw-semibold"
+        value={show ? moment(end).format("h:mm A") : ""}
+        placeholder="--:-- --"
+        readOnly
+      />
+      {duration && <div className="form-text">Duration {duration}</div>}
+    </>
+  );
+};
+
 // The API returns soft-deleted children too; a deleted next appointment must not block creating a new one.
 const activeChildAppointments = (children) =>
   (children || []).filter((c) => c.isDeleted !== true);
@@ -1453,21 +1482,6 @@ function TokenGenerate() {
     nextAppointmentData.treatmentTypeId,
   );
 
-  const showNextEnd =
-    !!nextAppointmentData.endTime &&
-    nextAppointmentData.treatmentTypeId.length > 0;
-  const nextMinutes = showNextEnd
-    ? Math.round(
-        (nextAppointmentData.endTime - nextAppointmentData.startTime) / 60000,
-      )
-    : 0;
-  const nextDuration = [
-    nextMinutes >= 60 && `${Math.floor(nextMinutes / 60)} h`,
-    nextMinutes % 60 > 0 && `${nextMinutes % 60} min`,
-  ]
-    .filter(Boolean)
-    .join(" ");
-
   const handleCreateCustomer = async () => {
     try {
       setIsCreatingCustomer(true);
@@ -1974,7 +1988,7 @@ function TokenGenerate() {
                         ))}
                       </select>
                     </div>
-                    <div className="col-md-6">
+                    <div className="col-md-4">
                       <label htmlFor="scheduleDate" className="form-label">
                         Schedule Date <span className="text-danger">*</span>
                       </label>
@@ -2001,7 +2015,7 @@ function TokenGenerate() {
                         </div>
                       )}
                     </div>
-                    <div className="col-md-6">
+                    <div className="col-md-4">
                       <label htmlFor="startTime" className="form-label">
                         Start Time <span className="text-danger">*</span>
                       </label>
@@ -2025,6 +2039,14 @@ function TokenGenerate() {
                           Start Time is invalid
                         </div>
                       )}
+                    </div>
+                    <div className="col-md-4">
+                      <EstimatedEndTime
+                        id="endTime"
+                        start={appointmentData.startTime}
+                        end={appointmentData.endTime}
+                        hasTreatments={appointmentData.treatmentTypeId?.length > 0}
+                      />
                     </div>
                   </div>
 
@@ -2310,24 +2332,12 @@ function TokenGenerate() {
                   )}
                 </div>
                 <div className="col-md-4">
-                  <label htmlFor="nextEndTime" className="form-label">
-                    Estimated End Time
-                  </label>
-                  <input
-                    type="text"
+                  <EstimatedEndTime
                     id="nextEndTime"
-                    className="form-control bg-light fw-semibold"
-                    value={
-                      showNextEnd
-                        ? moment(nextAppointmentData.endTime).format("h:mm A")
-                        : ""
-                    }
-                    placeholder="--:-- --"
-                    readOnly
+                    start={nextAppointmentData.startTime}
+                    end={nextAppointmentData.endTime}
+                    hasTreatments={nextAppointmentData.treatmentTypeId.length > 0}
                   />
-                  {nextDuration && (
-                    <div className="form-text">Duration {nextDuration}</div>
-                  )}
                 </div>
               </div>
 
