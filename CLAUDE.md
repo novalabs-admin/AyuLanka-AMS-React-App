@@ -24,7 +24,7 @@ Lint is CRA's built-in `react-app` ESLint config, surfaced by `npm start` / `npm
 AyuLanka AMS: a single-page React 18 admin UI (appointments, staff rosters/leaves/attendance, tokens, reports, doctor channeling) for a multi-company clinic group. It talks to a separate .NET-style REST backend; this repo is frontend only.
 
 ### Entry and routing
-- `src/index.js` -> `src/App.js` (wraps `QueryClientProvider`, `BrowserRouter`, `SessionHandler`, global `ToastMessage`) -> `src/Routers.js`.
+- `src/index.js` -> `src/App.js` (wraps `QueryClientProvider`, `BrowserRouter`, `SessionHandler`, react-hot-toast `<Toaster>`) -> `src/Routers.js`.
 - `Routers.js` holds **all routes in one flat list**, plus a `Layout` that renders `Sidebar` + `Breadcrumb` on every route except `/` (login). Adding a page means: create the component, add a `<Route>` here, and add a link in `components/sideBar/sideBar.jsx`.
 - Sidebar menu groups auto-expand based on `MENU_PATHS` in `sideBar.jsx`; a new path under a group must be added there too.
 - Route paths contain historical typos (`/appoinment-schedular-elitecare`, `...-doctorechanneling`). Keep them as-is unless changing the sidebar and all links together.

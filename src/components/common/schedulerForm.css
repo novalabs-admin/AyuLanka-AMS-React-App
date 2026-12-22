@@ -1,0 +1,53 @@
+/* Alignment fixes shared by the three scheduler modals. Scoped to .sched-form. */
+.sched-form .form-group {
+  margin: 0 0 1rem;
+}
+.sched-form .form-group > label {
+  display: block;
+  margin: 0 0 0.35rem;
+  line-height: 1.4;
+}
+
+/* Same height and full column width for every single-line field */
+.sched-form input.form-control,
+.sched-form .form-select {
+  width: 100%;
+  height: 42px;
+  margin: 0;
+}
+.sched-form .sched-remove {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  margin: 0;
+  padding: 0;
+}
+
+/* Treatment types: one box, with the clear and open icons side by side */
+.sched-form .MuiAutocomplete-root .MuiOutlinedInput-root {
+  min-height: 42px;
+  padding: 2px 65px 2px 6px;
+}
+.sched-form .MuiAutocomplete-root input.MuiAutocomplete-input {
+  width: 0;
+  min-width: 40px;
+  height: 28px;
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.sched-form .MuiAutocomplete-endAdornment {
+  top: 50%;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  transform: translateY(-50%);
+}
+.sched-form .MuiAutocomplete-endAdornment button {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 2px;
+}
