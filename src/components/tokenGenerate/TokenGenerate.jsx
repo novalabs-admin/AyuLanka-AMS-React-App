@@ -203,6 +203,9 @@ function TokenGenerate() {
   const [newCustomerIsForeigner, setNewCustomerIsForeigner] = useState(false);
   const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
   const [backendErrors, setBackendErrors] = useState({});
+  // Employee double-booking for Create Appointment, keyed by slot so it clears on its own
+  // once the employee, date or time changes, same as nextClash does for Create Next Appointment.
+  const [employeeClash, setEmployeeClash] = useState(null);
   const [nextAppBackendErrors, setNextAppBackendErrors] = useState({});
   // Tokens already booked on the Next Appointment date, and whether that list is usable.
   // The token badge is validated against it, so a full hour / taken number disables saving.
@@ -297,6 +300,20 @@ function TokenGenerate() {
       toast.dismiss("next-employee-clash");
     }
   }, [nextEmployeeError, isNextAppointmentModalOpen]);
+  // Same pattern for Create Appointment's own employee field
+  const employeeSlotKey = [
+    appointmentData.employeeId,
+    appointmentData.scheduleDate,
+    appointmentData.startTime,
+    appointmentData.endTime,
+  ].join("|");
+  const employeeClashError =
+    employeeClash?.slot === employeeSlotKey ? employeeClash.message : null;
+  useEffect(() => {
+    if (!employeeClashError || !modalIsOpen) {
+      toast.dismiss("appointment-employee-clash");
+    }
+  }, [employeeClashError, modalIsOpen]);
   const canSubmitNext =
     nextTokensStatus === "ready" && !nextTokenError && !isSubmittingNext;
 
@@ -1060,6 +1077,13 @@ function TokenGenerate() {
       if (error.response?.status == 400 && error.response.data) {
         const { message, field } = error.response.data;
 
+        if (field === "employeeId") {
+          setEmployeeClash({ slot: employeeSlotKey, message });
+          toast.error(message, { id: "appointment-employee-clash" });
+          setIsClickedHandleSubmit(false);
+          return;
+        }
+
         if (field) {
           setBackendErrors({ [field]: message });
           setIsClickedHandleSubmit(false);
@@ -1211,7 +1235,12 @@ function TokenGenerate() {
     };
 
     try {
-      await addAppointment(appointmentDataToSend);
+      const nextAppointment = await addAppointment(appointmentDataToSend);
+      // Create Appointment stays open behind: record it there so the button disables at once
+      setAppointmentData((prev) => ({
+        ...prev,
+        childAppointments: [...(prev.childAppointments || []), nextAppointment],
+      }));
       setModalContent({
         type: "success",
         message: "Next appointment created successfully!",
@@ -1291,6 +1320,7 @@ function TokenGenerate() {
   // keepResultModal: after a save the success popup must stay on screen. Without the page reload that
   // used to wipe it, this reset would otherwise hide it straight away.
   const resetAppointmentForm = ({ keepResultModal = false } = {}) => {
+    setEmployeeClash(null);
     setAppointmentData({
       id: undefined,
       scheduleDate: new Date(),
@@ -1973,7 +2003,7 @@ function TokenGenerate() {
                         Employee
                       </label>
                       <select
-                        className={`form-select ${formErrors.employeeId ? "is-invalid" : ""}`}
+                        className={`form-select ${employeeClashError ? "is-invalid" : ""}`}
                         id="employeeId"
                         name="employeeId"
                         value={appointmentData.employeeId}
@@ -1987,6 +2017,11 @@ function TokenGenerate() {
                           </option>
                         ))}
                       </select>
+                      {employeeClashError && (
+                        <div className="visually-hidden" role="alert">
+                          {employeeClashError}
+                        </div>
+                      )}
                     </div>
                     <div className="col-md-4">
                       <label htmlFor="scheduleDate" className="form-label">

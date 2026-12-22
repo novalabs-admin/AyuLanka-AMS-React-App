@@ -12,10 +12,15 @@ import {
   STATUS_COLORS,
   schedulerCalendarProps,
 } from "../common/schedulerCalendar";
-import { appointmentTimeErrors, cardTimes, primaryEnd } from "../common/appointmentTimes";
+import {
+  appointmentTimeErrors,
+  cardTimes,
+  primaryEnd,
+} from "../common/appointmentTimes";
 import "react-datepicker/dist/react-datepicker.css";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./appointmentSchedulerPrimeCare.css"; // Ensure this file contains your custom styles
+import "../common/schedulerForm.css";
 import {
   fetchPrimeCareAppointmentsByDateRange,
   deleteAppointment,
@@ -81,6 +86,9 @@ function AppointmentSchedulerPrimeCare() {
     // employeeId: false,
     scheduleDate: false,
   });
+  // Employee double-booking (primary or secondary), keyed by slot so it clears on its own
+  // once the employee, date or time changes.
+  const [employeeClash, setEmployeeClash] = useState(null);
 
   const [isDayOffModalOpen, setIsDayOffModalOpen] = useState(false);
   const [isLeavesModalOpen, setIsLeavesModalOpen] = useState(false);
@@ -100,6 +108,14 @@ function AppointmentSchedulerPrimeCare() {
   }, [isConfirmModalOpenForValidation]);
   const [isClickedHandleSubmit, setIsClickedHandleSubmit] = useState(false);
   const [isEventDrop, setIsEventDrop] = useState(false);
+  // The confirm window's own text, so it matches the toast instead of a generic message
+  const [warningMessage, setWarningMessage] = useState("");
+  // The toast needs a moment on screen before the confirm window covers it
+  const showBookingWarning = (message) => {
+    toast.error(message, { id: "booking-warning", duration: Infinity });
+    setWarningMessage(message);
+    setTimeout(() => setIsConfirmModalOpenForValidation(true), 300);
+  };
 
   // Fetch Employees and Treatment Types from API
   useEffect(() => {
@@ -359,6 +375,24 @@ function AppointmentSchedulerPrimeCare() {
     return appStart >= workStart && appEnd <= workEnd;
   }
 
+  const employeeSlotKey = [
+    appointmentData.employeeId,
+    appointmentData.secondaryEmployeeId,
+    appointmentData.scheduleDate,
+    appointmentData.startTime,
+    appointmentData.endTime,
+  ].join("|");
+  const employeeClashField =
+    employeeClash?.slot === employeeSlotKey ? employeeClash.field : null;
+  const employeeClashMessage =
+    employeeClash?.slot === employeeSlotKey ? employeeClash.message : null;
+  // the toast goes away with the red dropdown: another employee, date or time, or the window closed
+  useEffect(() => {
+    if (!employeeClashMessage || !modalIsOpen) {
+      toast.dismiss("scheduler-employee-clash");
+    }
+  }, [employeeClashMessage, modalIsOpen]);
+
   const handleSubmit = async (event) => {
     // Times must be inside working hours and in order (see appointmentTimes.js)
     const timeProblems = appointmentTimeErrors(appointmentData);
@@ -392,6 +426,20 @@ function AppointmentSchedulerPrimeCare() {
       return;
     }
 
+    // appointmentData.startTime/endTime keep their old date after a date-only change
+    // (handleDateChange only updates scheduleDate), so re-date them before comparing.
+    const scheduleDateForTimes = moment(appointmentData.scheduleDate);
+    const onScheduleDate = (time) =>
+      moment(time)
+        .set({
+          year: scheduleDateForTimes.year(),
+          month: scheduleDateForTimes.month(),
+          date: scheduleDateForTimes.date(),
+        })
+        .toDate();
+    const startTime = onScheduleDate(appointmentData.startTime);
+    const endTime = onScheduleDate(appointmentData.endTime);
+
     if (appointmentData.employeeId) {
       // Find the selected employee
       // const selectedTreatment = treatmentTypes.find(type => type.id.toString() === appointmentData.treatmentTypeId);
@@ -405,10 +453,7 @@ function AppointmentSchedulerPrimeCare() {
         return;
       }
 
-      const startTime = moment(appointmentData.startTime).toDate();
-      const endTime = moment(appointmentData.endTime).toDate();
-
-      const isOverlap = currentEvents.some((event) => {
+      const employeeConflict = currentEvents.find((event) => {
         if (
           appointmentData.id &&
           event.id.toString() === appointmentData.id.toString()
@@ -446,26 +491,21 @@ function AppointmentSchedulerPrimeCare() {
       });
 
       // Trigger the modal if there's an overlap and the user hasn't confirmed
-      if (isOverlap && !isConfirmed) {
-        toast.error(`The selected room is already in use during this time slot.`, { id: "booking-warning", duration: Infinity });
-        console.log("setIsConfirmModalOpenForValidation1");
-        setIsConfirmModalOpenForValidation(true);
+      if (employeeConflict && !isConfirmed) {
+        showBookingWarning(
+          `${selectedEmployee.fullName} already has an appointment from ${moment(employeeConflict.start).format("h:mm A")} to ${moment(employeeConflict.end).format("h:mm A")} on this date.`,
+        );
         return; // Stop form submission until user confirms
       }
 
       const scheduleDate = moment(appointmentData.scheduleDate).toDate();
 
+      // No published roster for the date says nothing about availability (it may just not be
+      // published yet), so unlike leave/day-off/outside-shift below, this is not a warning.
       const employeeSchedule = await fetchEmployeeSchedule(
         selectedEmployee.id,
         scheduleDate,
       );
-
-      if (!employeeSchedule && !isConfirmed) {
-        toast.error(`The selected employee is not available on the selected date.`, { id: "booking-warning", duration: Infinity });
-        console.log("setIsConfirmModalOpenForValidation2");
-        setIsConfirmModalOpenForValidation(true);
-        return;
-      }
 
       const st = new Date(startTime);
       const ed = new Date(endTime);
@@ -510,9 +550,9 @@ function AppointmentSchedulerPrimeCare() {
         );
 
         if (!isValid && !isConfirmed) {
-          toast.error(`The appointment time does not align with the ${selectedEmployee.fullName}'s working hours. Shift of the selected employee is ${employeeSchedule.shiftMaster.fromTime} - ${employeeSchedule.shiftMaster.toTime}`, { id: "booking-warning", duration: Infinity });
-          console.log("setIsConfirmModalOpenForValidation3");
-          setIsConfirmModalOpenForValidation(true);
+          showBookingWarning(
+            `The appointment time does not align with ${selectedEmployee.fullName}'s working hours. Shift of the selected employee is ${employeeSchedule.shiftMaster.fromTime} - ${employeeSchedule.shiftMaster.toTime}`,
+          );
           return;
         }
       }
@@ -524,7 +564,7 @@ function AppointmentSchedulerPrimeCare() {
         (resource) => resource.id.toString() === appointmentData.resourceId,
       );
 
-      const isResourceOverlap = currentEvents.some((event) => {
+      const resourceConflict = currentEvents.find((event) => {
         if (
           appointmentData.id &&
           event.id.toString() === appointmentData.id.toString()
@@ -544,10 +584,10 @@ function AppointmentSchedulerPrimeCare() {
         );
       });
 
-      if (isResourceOverlap && !isConfirmed) {
-        toast.error(`The selected room is already in use during this time slot.`, { id: "booking-warning", duration: Infinity });
-        console.log("setIsConfirmModalOpenForValidation4");
-        setIsConfirmModalOpenForValidation(true);
+      if (resourceConflict && !isConfirmed) {
+        showBookingWarning(
+          `${selectedResource?.name || "The selected room"} is already in use from ${moment(resourceConflict.start).format("h:mm A")} to ${moment(resourceConflict.end).format("h:mm A")}.`,
+        );
         return;
       }
     }
@@ -626,6 +666,16 @@ function AppointmentSchedulerPrimeCare() {
       setShowModal(true);
     } catch (error) {
       console.error("Failed to create appointment:", error);
+
+      const clashField =
+        error.response?.status === 400 ? error.response.data?.field : null;
+      if (clashField === "employeeId" || clashField === "secondaryEmployeeId") {
+        const message = error.response.data.message;
+        setEmployeeClash({ slot: employeeSlotKey, field: clashField, message });
+        toast.error(message, { id: "scheduler-employee-clash" });
+        return;
+      }
+
       if (appointmentData.id != 0 && appointmentData.id != undefined) {
         setModalContent({
           type: "error",
@@ -658,6 +708,8 @@ function AppointmentSchedulerPrimeCare() {
   // keepResultModal: after a save the success popup must stay on screen (the page reload that used to
   // wipe it is gone). The calendar events are NOT cleared here; refreshAppointments re-reads them.
   const resetAppointmentForm = ({ keepResultModal = false } = {}) => {
+    setEmployeeClash(null);
+    setWarningMessage("");
     setAppointmentData({
       id: undefined,
       scheduleDate: new Date(),
@@ -779,23 +831,21 @@ function AppointmentSchedulerPrimeCare() {
 
         // Trigger the modal if there's an overlap and the user hasn't confirmed
         if (isOverlap && !isConfirmed) {
-          toast.error(`The selected room is already in use during this time slot.`, { id: "booking-warning", duration: Infinity });
+          toast.error(
+            `The selected room is already in use during this time slot.`,
+            { id: "booking-warning", duration: Infinity },
+          );
           console.log("setIsConfirmModalOpenForValidation5");
           setIsConfirmModalOpenForValidation(true);
           return; // Stop form submission until user confirms
         }
 
+        // No published roster for the date says nothing about availability (it may just not be
+        // published yet), so unlike leave/day-off/outside-shift, this is not a warning.
         const employeeSchedule = await fetchEmployeeSchedule(
           selectedEmployee.id,
           scheduleDate,
         );
-
-        if (!employeeSchedule && !isConfirmed) {
-          toast.error(`The selected employee is not available on the selected date.`, { id: "booking-warning", duration: Infinity });
-          console.log("setIsConfirmModalOpenForValidation6");
-          setIsConfirmModalOpenForValidation(true);
-          return;
-        }
 
         const st = new Date(startTime);
         const ed = new Date(endTime);
@@ -834,7 +884,10 @@ function AppointmentSchedulerPrimeCare() {
           );
 
           if (!isValid && !isConfirmed) {
-            toast.error(`The appointment time does not align with the ${selectedEmployee.fullName}'s working hours. Shift of the selected employee is ${employeeSchedule.shiftMaster.fromTime} - ${employeeSchedule.shiftMaster.toTime}`, { id: "booking-warning", duration: Infinity });
+            toast.error(
+              `The appointment time does not align with the ${selectedEmployee.fullName}'s working hours. Shift of the selected employee is ${employeeSchedule.shiftMaster.fromTime} - ${employeeSchedule.shiftMaster.toTime}`,
+              { id: "booking-warning", duration: Infinity },
+            );
             console.log("setIsConfirmModalOpenForValidation7");
             setIsConfirmModalOpenForValidation(true);
             return;
@@ -870,7 +923,10 @@ function AppointmentSchedulerPrimeCare() {
         });
 
         if (isResourceOverlap && !isConfirmed) {
-          toast.error(`The selected room is already in use during this time slot.`, { id: "booking-warning", duration: Infinity });
+          toast.error(
+            `The selected room is already in use during this time slot.`,
+            { id: "booking-warning", duration: Infinity },
+          );
           console.log("setIsConfirmModalOpenForValidation8");
           setIsConfirmModalOpenForValidation(true);
           return;
@@ -941,11 +997,12 @@ function AppointmentSchedulerPrimeCare() {
         ToTime: moment(endTime).format("HH:mm:ss"),
         ActualFromTime: appointmentDetails.actualFromTime,
         ActualToTime: appointmentDetails.actualToTime,
-        ctualFromTimeSecond: appointmentDetails.actualFromTimeSecond,
+        ActualFromTimeSecond: appointmentDetails.actualFromTimeSecond,
         ActualToTimeSecond: appointmentDetails.actualToTimeSecond,
         EnteredBy: userId,
         EnteredDate: moment().toISOString(),
-        TokenNo: appointmentData.tokenNo == "" ? null : appointmentData.tokenNo,
+        TokenNo:
+          appointmentDetails.tokenNo == "" ? null : appointmentDetails.tokenNo,
         Remarks: appointmentDetails.remarks,
         LocationId: event._def.resourceIds[0],
         AppoinmentTreatments: treatmentModels,
@@ -1053,7 +1110,6 @@ function AppointmentSchedulerPrimeCare() {
     );
   }, [isConfirmModalOpenForValidation]);
 
-
   const handleTimeChange = (date, name) => {
     console.log("treatmentTypes", treatmentTypes);
 
@@ -1149,6 +1205,31 @@ function AppointmentSchedulerPrimeCare() {
     }
   };
 
+  const handleRemoveEmployee = () => {
+    setAppointmentData((prev) => ({
+      ...prev,
+      employeeId: "",
+      actualStartTime: null,
+      actualEndTime: null,
+    }));
+    setActualStartTime(null);
+    setActualEndTime(null);
+    setSelectedEmployee(null);
+    setEmployeeClash(null);
+  };
+
+  const handleRemoveSecondaryEmployee = () => {
+    setAppointmentData((prev) => ({
+      ...prev,
+      secondaryEmployeeId: "",
+      actualSecondStartTime: null,
+      actualSecondEndTime: null,
+    }));
+    setActualSecondStartTime(null);
+    setActualSecondEndTime(null);
+    setEmployeeClash(null);
+  };
+
   const handleActualSecondTimeChange = (date, name) => {
     if (name === "actualSecondStartTime") {
       setActualSecondStartTime(date);
@@ -1180,7 +1261,9 @@ function AppointmentSchedulerPrimeCare() {
       const appointmentDetails = await fetchAppointmentDetails(event.id);
 
       if (!appointmentDetails.scheduleDate) {
-        toast.error(`Schedule date is missing in the appointment details.`, { id: "scheduler-error" });
+        toast.error(`Schedule date is missing in the appointment details.`, {
+          id: "scheduler-error",
+        });
         console.error("Schedule date is missing in the appointment details.");
         return;
       }
@@ -1332,7 +1415,7 @@ function AppointmentSchedulerPrimeCare() {
         contentLabel="Create Appointment"
       >
         <div className="modal-dialog modal-lg">
-          <div className="modal-content custom-modal-content">
+          <div className="modal-content custom-modal-content sched-form">
             <div className="modal-header custom-modal-header">
               <div className="container-fluid">
                 <div className="row">
@@ -1344,21 +1427,20 @@ function AppointmentSchedulerPrimeCare() {
                       </span>
                     </h5>
                   </div>
-                  <div className="col-2 text-right">
+                  <div className="col-2 text-end">
                     <button
                       type="button"
-                      className="close custom-close"
+                      className="btn-close"
+                      aria-label="Close"
                       onClick={closeModalAndReset}
-                    >
-                      <span>&times;</span>
-                    </button>
+                    ></button>
                   </div>
                 </div>
                 <div className="row">
                   <div className="col-md-4 col-sm-4">
                     <button
                       onClick={openDayOffsModal}
-                      className="btn btn-warning"
+                      className="btn btn-warning w-100"
                     >
                       Day Offs
                     </button>
@@ -1366,7 +1448,7 @@ function AppointmentSchedulerPrimeCare() {
                   <div className="col-md-4 col-sm-4">
                     <button
                       onClick={openLeavesModal}
-                      className="btn btn-warning"
+                      className="btn btn-warning w-100"
                     >
                       Leaves
                     </button>
@@ -1374,7 +1456,7 @@ function AppointmentSchedulerPrimeCare() {
                   <div className="col-md-4 col-sm-4">
                     <button
                       onClick={openShiftsModal}
-                      className="btn btn-warning"
+                      className="btn btn-warning w-100"
                     >
                       Shifts
                     </button>
@@ -1460,8 +1542,8 @@ function AppointmentSchedulerPrimeCare() {
                     <label htmlFor="scheduleDate">
                       Schedule Date <span className="text-danger">*</span>
                     </label>
-                    <br />
                     <DatePicker
+                      wrapperClassName="w-100"
                       disabled={!appointmentData.id}
                       className={`form-control ${formErrors.scheduleDate ? "is-invalid" : ""}`}
                       selected={appointmentData.scheduleDate}
@@ -1471,11 +1553,10 @@ function AppointmentSchedulerPrimeCare() {
                       dateFormat="MMMM d, yyyy"
                     />
                   </div>
-                  <div className="col-md-3 col-sm-3 form-group">
+                  <div className="col-6 col-md-3 form-group">
                     <label htmlFor="startTime">
                       Start Time <span className="text-danger">*</span>
                     </label>
-                    <br />
                     <TimeInput
                       disabled={!appointmentData.id}
                       baseDate={appointmentData.scheduleDate}
@@ -1483,11 +1564,10 @@ function AppointmentSchedulerPrimeCare() {
                       onChange={(date) => handleTimeChange(date, "startTime")}
                     />
                   </div>
-                  <div className="col-md-3 col-sm-3 form-group">
+                  <div className="col-6 col-md-3 form-group">
                     <label htmlFor="endTime">
                       End Time <span className="text-danger">*</span>
                     </label>
-                    <br />
                     <TimeInput
                       disabled={!appointmentData.id}
                       baseDate={appointmentData.scheduleDate}
@@ -1499,26 +1579,41 @@ function AppointmentSchedulerPrimeCare() {
                 <div className="row">
                   <div className="col-md-6 form-group">
                     <label htmlFor="employeeId">Employee</label>
-                    <select
-                      disabled={!appointmentData.id}
-                      className={`form-control ${formErrors.employeeId ? "is-invalid" : ""}`}
-                      id="employeeId"
-                      name="employeeId"
-                      value={appointmentData.employeeId}
-                      onChange={handleInputChange}
-                      required
-                    >
-                      <option value="">Select an Employee</option>
-                      {employees.map((emp) => (
-                        <option key={emp.id} value={emp.id}>
-                          {emp.employeeNumber} - {emp.callingName}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="d-flex gap-2">
+                      <select
+                        disabled={!appointmentData.id}
+                        className={`form-select ${employeeClashField === "employeeId" ? "is-invalid" : ""}`}
+                        id="employeeId"
+                        name="employeeId"
+                        value={appointmentData.employeeId}
+                        onChange={handleInputChange}
+                      >
+                        <option value="">Select an Employee</option>
+                        {employees.map((emp) => (
+                          <option key={emp.id} value={emp.id}>
+                            {emp.employeeNumber} - {emp.callingName}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-outline-danger sched-remove"
+                        onClick={handleRemoveEmployee}
+                        title="Remove employee"
+                        disabled={!appointmentData.employeeId}
+                        aria-label="Remove employee"
+                      >
+                        <i className="bi bi-trash" aria-hidden="true"></i>
+                      </button>
+                    </div>
+                    {employeeClashField === "employeeId" && (
+                      <div className="visually-hidden" role="alert">
+                        {employeeClashMessage}
+                      </div>
+                    )}
                   </div>
-                  <div className="col-md-3 col-sm-3 form-group">
+                  <div className="col-6 col-md-3 form-group">
                     <label htmlFor="actualStartTime">Actual Start Time</label>
-                    <br />
                     <TimeInput
                       disabled={!appointmentData.id}
                       allowClear
@@ -1529,9 +1624,8 @@ function AppointmentSchedulerPrimeCare() {
                       }
                     />
                   </div>
-                  <div className="col-md-3 col-sm-3 form-group">
+                  <div className="col-6 col-md-3 form-group">
                     <label htmlFor="actualEndTime">Actual End Time</label>
-                    <br />
                     <TimeInput
                       disabled={!appointmentData.id}
                       allowClear
@@ -1548,27 +1642,43 @@ function AppointmentSchedulerPrimeCare() {
                     <label htmlFor="secondaryEmployeeId">
                       Secondary Employee
                     </label>
-                    <select
-                      disabled={!appointmentData.id}
-                      className={`form-control ${formErrors.secondaryEmployeeId ? "is-invalid" : ""}`}
-                      id="secondaryEmployeeId"
-                      name="secondaryEmployeeId"
-                      value={appointmentData.secondaryEmployeeId}
-                      onChange={handleInputChange}
-                    >
-                      <option value="">Select an Employee</option>
-                      {employees.map((emp) => (
-                        <option key={emp.id} value={emp.id}>
-                          {emp.employeeNumber} - {emp.callingName}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="d-flex gap-2">
+                      <select
+                        disabled={!appointmentData.id}
+                        className={`form-select ${employeeClashField === "secondaryEmployeeId" ? "is-invalid" : ""}`}
+                        id="secondaryEmployeeId"
+                        name="secondaryEmployeeId"
+                        value={appointmentData.secondaryEmployeeId}
+                        onChange={handleInputChange}
+                      >
+                        <option value="">Select an Employee</option>
+                        {employees.map((emp) => (
+                          <option key={emp.id} value={emp.id}>
+                            {emp.employeeNumber} - {emp.callingName}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-outline-danger sched-remove"
+                        onClick={handleRemoveSecondaryEmployee}
+                        title="Remove secondary employee"
+                        disabled={!appointmentData.secondaryEmployeeId}
+                        aria-label="Remove secondary employee"
+                      >
+                        <i className="bi bi-trash" aria-hidden="true"></i>
+                      </button>
+                    </div>
+                    {employeeClashField === "secondaryEmployeeId" && (
+                      <div className="visually-hidden" role="alert">
+                        {employeeClashMessage}
+                      </div>
+                    )}
                   </div>
-                  <div className="col-md-3 col-sm-3 form-group">
+                  <div className="col-6 col-md-3 form-group">
                     <label htmlFor="actualSecondStartTime">
                       Actual Start Time
                     </label>
-                    <br />
                     <TimeInput
                       disabled={!appointmentData.id}
                       allowClear
@@ -1582,9 +1692,8 @@ function AppointmentSchedulerPrimeCare() {
                       }
                     />
                   </div>
-                  <div className="col-md-3 col-sm-3 form-group">
+                  <div className="col-6 col-md-3 form-group">
                     <label htmlFor="actualSecondEndTime">Actual End Time</label>
-                    <br />
                     <TimeInput
                       disabled={!appointmentData.id}
                       allowClear
@@ -1604,7 +1713,7 @@ function AppointmentSchedulerPrimeCare() {
                     <label htmlFor="doctorEmployeeId">Doctor</label>
                     <select
                       disabled={!appointmentData.id}
-                      className={`form-control ${formErrors.doctorEmployeeId ? "is-invalid" : ""}`}
+                      className={`form-select ${formErrors.doctorEmployeeId ? "is-invalid" : ""}`}
                       id="doctorEmployeeId"
                       name="doctorEmployeeId"
                       value={appointmentData.doctorEmployeeId}
@@ -1647,16 +1756,24 @@ function AppointmentSchedulerPrimeCare() {
                   </div>
                 </div>
                 <div className="custom-modal-footer row">
-                  {/* <div className="col-6 p-2">
+                  {/* <div className="col-6 py-2">
                             <button className="btn btn-danger" onClick={closeModal}>Delete</button>
                         </div> */}
-                  <div className="col-6 p-2">
-                    <button onClick={closeModal} className="btn btn-danger">
+                  <div className="col-6 py-2">
+                    <button
+                      type="button"
+                      onClick={closeModal}
+                      className="btn btn-danger"
+                    >
                       Delete
                     </button>
                   </div>
-                  <div className="col-6 p-2">
-                    <button onClick={handleSubmit} className="btn btn-success">
+                  <div className="col-6 py-2 text-end">
+                    <button
+                      type="button"
+                      onClick={handleSubmit}
+                      className="btn btn-success"
+                    >
                       Save
                     </button>
                   </div>
@@ -1674,8 +1791,14 @@ function AppointmentSchedulerPrimeCare() {
 
       <ConfirmationModalForValidation
         isOpen={isConfirmModalOpenForValidation}
-        onClose={() => setIsConfirmModalOpenForValidation(false)}
+        onClose={() => {
+          setIsConfirmModalOpenForValidation(false);
+          setWarningMessage("");
+        }}
         onConfirm={handleValidationConfirmation}
+        bodyMessage={
+          warningMessage && `${warningMessage} Do you still want to proceed?`
+        }
       />
 
       <AppointmentModalComponent
