@@ -696,7 +696,8 @@ function AppointmentSchedulerDoctorChanneling() {
 
   const handleValidationConfirmation = () => {
     setIsConfirmModalOpenForValidation(false);
-    setModalIsOpen(false);
+    // Leave the main modal open: the resubmit below (via the useEffect) may still fail
+    // (e.g. a real employee clash from the backend), and closing early would hide that error.
     setIsConfirmed(true);
   };
 
