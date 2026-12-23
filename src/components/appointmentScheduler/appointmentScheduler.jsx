@@ -123,6 +123,13 @@ function AppointmentScheduler() {
     toast.error(message, { id: "booking-warning", duration: Infinity });
   };
 
+  // Room conflicts show the confirm window's own text only, no separate toast (unlike
+  // showBookingWarning above, used for leave/day-off/shift warnings).
+  const showRoomConflictWarning = (message) => {
+    setWarningMessage(message);
+    setIsConfirmModalOpenForValidation(true);
+  };
+
   // Fetch Employees and Treatment Types from API
   useEffect(() => {
     console.log("appointmentData scheduleDate", appointmentData);
@@ -604,7 +611,7 @@ function AppointmentScheduler() {
           });
 
       if (resourceConflict && !isConfirmed) {
-        showBookingWarning(
+        showRoomConflictWarning(
           `${selectedResource?.name || "The selected room"} is already in use from ${moment(resourceConflict.start).format("h:mm A")} to ${moment(resourceConflict.end).format("h:mm A")}.`,
         );
         return;
@@ -895,12 +902,9 @@ function AppointmentScheduler() {
 
         // Room overlap is a soft, overridable warning.
         if (isResourceOverlapWithEmployee && !isConfirmed) {
-          toast.error(
+          showRoomConflictWarning(
             `The selected room is already in use during this time slot.`,
-            { id: "booking-warning", duration: Infinity },
           );
-          console.log("setIsConfirmModalOpenForValidation5");
-          setIsConfirmModalOpenForValidation(true);
           return; // Stop execution
         }
 
@@ -996,12 +1000,9 @@ function AppointmentScheduler() {
       console.log("=== END DEBUG INFO ===");
 
       if (isResourceOverlap && !isConfirmed) {
-        toast.error(
+        showRoomConflictWarning(
           `The selected room is already in use during this time slot.`,
-          { id: "booking-warning", duration: Infinity },
         );
-        console.log("setIsConfirmModalOpenForValidation8");
-        setIsConfirmModalOpenForValidation(true);
         return;
       }
 
@@ -1132,7 +1133,9 @@ function AppointmentScheduler() {
   const handleValidationConfirmation = async () => {
     console.log("handleValidationConfirmation");
     setIsConfirmModalOpenForValidation(false); // Close the confirmation modal
-    setModalIsOpen(false); // Close the main modal
+    // Leave the main modal open: the resubmit below (via the useEffect) may still fail
+    // (e.g. a real employee clash from the backend), and closing early would hide that
+    // error's inline field highlight and let the toast-dismiss effect kill its toast too.
     setIsConfirmed(true);
   };
 
