@@ -234,6 +234,8 @@ function AppointmentScheduler() {
           appointment.chitNo,
           appointment.actualFromTime,
           appointment.actualToTime,
+          appointment.secondaryEmployeeId,
+          appointment.actualToTimeSecond,
         ),
         extendedProps: {
           contactNo: appointment.contactNo,
@@ -309,7 +311,14 @@ function AppointmentScheduler() {
     setFormErrors((prevErrors) => ({ ...prevErrors, scheduleDate: !date }));
   };
 
-  const getBackgroundColor = (employeeId, chitNo, actualStart, actualend) => {
+  const getBackgroundColor = (
+    employeeId,
+    chitNo,
+    actualStart,
+    actualend,
+    secondaryEmployeeId,
+    actualSecondEnd,
+  ) => {
     if (
       (employeeId == null || employeeId == "") &&
       (chitNo == null || chitNo == "")
@@ -338,7 +347,11 @@ function AppointmentScheduler() {
       actualStart != null &&
       actualStart != "" &&
       actualend != null &&
-      actualend != ""
+      actualend != "" &&
+      // A second employee assigned but not yet checked out keeps the appointment "in progress"
+      (secondaryEmployeeId == null ||
+        secondaryEmployeeId == "" ||
+        (actualSecondEnd != null && actualSecondEnd != ""))
     ) {
       // Luminous green
       return STATUS_COLORS.completed;
