@@ -160,11 +160,6 @@ button.cancel-button {
     width: 100%;
 }
 
-.fc-button-group {
-    float: right;
-    margin-top: 20px;
-}
-
 .fc-today-button {
     background-color: green !important;
 }

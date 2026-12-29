@@ -47,6 +47,16 @@ export const SchedulerLegend = () => (
   </div>
 );
 
+// Announced while refreshAppointments/handleDatesSet is reloading events. The visual shimmer
+// itself is pure CSS (.scheduler-grid--loading .fc-timegrid-body::after in schedulerCalendar.css),
+// scoped to FullCalendar's own grid-body element so it can never cover the toolbar or room-name
+// header above it.
+export const SchedulerSkeleton = () => (
+  <span className="visually-hidden" role="status">
+    Loading appointments...
+  </span>
+);
+
 export function SchedulerEvent({ event, timeText }) {
   const { tokenNo, employeeName, treatmentTypes, contactNo } = event.extendedProps;
   // Plain text (not HTML): these values are typed by users

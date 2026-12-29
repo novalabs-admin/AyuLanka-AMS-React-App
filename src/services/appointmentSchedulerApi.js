@@ -208,9 +208,24 @@ export const fetchTreatmentTypesByLocation = async () => {
   }
 };
 
-export const deleteAppointment = async (appointmentId, userId, remark) => {
+export const fetchContactReasons = async () => {
+  const response = await api.get("/appointmentcontactreason");
+  return response.data;
+};
+
+export const fetchAppointmentLogs = async (appointmentId) => {
+  const response = await api.get(`/appointmentschedule/${appointmentId}/logs`);
+  return response.data;
+};
+
+export const rescheduleAppointment = async (appointmentId, payload) => {
+  const response = await api.post(`/appointmentschedule/${appointmentId}/reschedule`, payload);
+  return response.data;
+};
+
+export const deleteAppointment = async (appointmentId, userId, remark, contactReasonId) => {
   try {
-    const response = await api.delete(`/appointmentschedule/${appointmentId}?deletedByUserId=${userId}&remark=${remark}`);
+    const response = await api.delete(`/appointmentschedule/${appointmentId}?deletedByUserId=${userId}&remark=${remark}&contactReasonId=${contactReasonId}`);
     return response.data;  // Assuming the response data is the confirmation of deletion
   } catch (error) {
     console.error("Error deleting appointment:", error);
