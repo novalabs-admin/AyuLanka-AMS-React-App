@@ -243,6 +243,8 @@ function AppointmentSchedulerPrimeCare() {
           appointment.tokenNo,
           appointment.actualFromTime,
           appointment.actualToTime,
+          appointment.secondaryEmployeeId,
+          appointment.actualToTimeSecond,
         ),
         extendedProps: {
           contactNo: appointment.contactNo,
@@ -318,7 +320,14 @@ function AppointmentSchedulerPrimeCare() {
     setFormErrors((prevErrors) => ({ ...prevErrors, scheduleDate: !date }));
   };
 
-  const getBackgroundColor = (employeeId, tokenNo, actualStart, actualend) => {
+  const getBackgroundColor = (
+    employeeId,
+    tokenNo,
+    actualStart,
+    actualend,
+    secondaryEmployeeId,
+    actualSecondEnd,
+  ) => {
     if (
       (employeeId == null || employeeId == "") &&
       (tokenNo == null || tokenNo == "")
@@ -347,7 +356,11 @@ function AppointmentSchedulerPrimeCare() {
       actualStart != null &&
       actualStart != "" &&
       actualend != null &&
-      actualend != ""
+      actualend != "" &&
+      // A second employee assigned but not yet checked out keeps the appointment "in progress"
+      (secondaryEmployeeId == null ||
+        secondaryEmployeeId == "" ||
+        (actualSecondEnd != null && actualSecondEnd != ""))
     ) {
       // Luminous green
       return STATUS_COLORS.completed;
