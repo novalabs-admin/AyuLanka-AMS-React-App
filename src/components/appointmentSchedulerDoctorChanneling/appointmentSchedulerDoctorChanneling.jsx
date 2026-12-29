@@ -251,6 +251,8 @@ function AppointmentSchedulerDoctorChanneling() {
           appointment.tokenNo,
           appointment.actualFromTime,
           appointment.actualToTime,
+          appointment.secondaryEmployeeId,
+          appointment.actualToTimeSecond,
         ),
         extendedProps: {
           contactNo: appointment.contactNo,
@@ -268,11 +270,25 @@ function AppointmentSchedulerDoctorChanneling() {
     });
   };
 
-  const getBackgroundColor = (employeeId, tokenNo, actualStart, actualEnd) => {
+  const getBackgroundColor = (
+    employeeId,
+    tokenNo,
+    actualStart,
+    actualEnd,
+    secondaryEmployeeId,
+    actualSecondEnd,
+  ) => {
     if (!employeeId && !tokenNo) return STATUS_COLORS.unassigned;
     if (!employeeId && tokenNo) return STATUS_COLORS.noEmployee;
     if (employeeId && !tokenNo) return STATUS_COLORS.noToken;
-    if (employeeId && tokenNo && actualStart && actualEnd)
+    // A second employee assigned but not yet checked out keeps the appointment "in progress"
+    if (
+      employeeId &&
+      tokenNo &&
+      actualStart &&
+      actualEnd &&
+      (!secondaryEmployeeId || actualSecondEnd)
+    )
       return STATUS_COLORS.completed;
     return STATUS_COLORS.booked;
   };
