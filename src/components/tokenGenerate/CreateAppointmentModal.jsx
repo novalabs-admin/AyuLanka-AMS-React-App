@@ -1,7 +1,6 @@
 import React from "react";
 import Modal from "react-modal";
 import CreatableSelect from "react-select/creatable";
-import DatePicker from "react-datepicker";
 import { Autocomplete, TextField } from "@mui/material";
 import moment from "moment";
 import {
@@ -412,21 +411,42 @@ const CreateAppointmentModal = ({
                     <label htmlFor="employeeId" className="form-label">
                       Employee
                     </label>
-                    <select
-                      className={`form-select ${employeeClashError ? "is-invalid" : ""}`}
-                      id="employeeId"
-                      name="employeeId"
-                      value={appointmentData.employeeId}
-                      onChange={handleInputChange}
-                      required
-                    >
-                      <option value="">Select an Employee</option>
-                      {employees.map((emp) => (
-                        <option key={emp.id} value={emp.id}>
-                          {emp.employeeNumber} - {emp.callingName}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="input-group">
+                      <select
+                        className={`form-select ${employeeClashError ? "is-invalid" : ""}`}
+                        id="employeeId"
+                        name="employeeId"
+                        value={appointmentData.employeeId}
+                        onChange={handleInputChange}
+                        required
+                      >
+                        <option value="">Select an Employee</option>
+                        {employees.map((emp) => (
+                          <option key={emp.id} value={emp.id}>
+                            {emp.employeeNumber} - {emp.callingName}
+                          </option>
+                        ))}
+                      </select>
+                      {appointmentData.employeeId && (
+                        <button
+                          type="button"
+                          className="btn btn-outline-danger"
+                          title="Detach employee"
+                          onClick={() =>
+                            setAppointmentData({
+                              ...appointmentData,
+                              employeeId: "",
+                            })
+                          }
+                        >
+                          <i
+                            className="bi bi-person-dash"
+                            aria-hidden="true"
+                          ></i>{" "}
+                          Detach
+                        </button>
+                      )}
+                    </div>
                     {employeeClashError && (
                       <div className="visually-hidden" role="alert">
                         {employeeClashError}
@@ -437,28 +457,40 @@ const CreateAppointmentModal = ({
                     <label htmlFor="scheduleDate" className="form-label">
                       Schedule Date <RequiredMark />
                     </label>
-                    <DatePicker
-                      id="scheduleDate"
-                      wrapperClassName="w-100"
-                      className={`form-control ${formErrors.scheduleDate ? "is-invalid" : ""}`}
-                      selected={appointmentData.scheduleDate}
-                      dateFormat="MMMM d, yyyy"
-                      showIcon
-                      onChange={(date) => {
-                        setAppointmentData({
-                          ...appointmentData,
-                          scheduleDate: date,
-                          startTime: null,
-                          endTime: null,
-                        });
-                        setStartTime(null);
-                        setEndTime(null);
-                      }}
-                      // Changing the date/time of an existing appointment must go through
-                      // Reschedule (frees the old token, requires a reason, logs the move) —
-                      // not a silent Update that leaves no trail.
-                      disabled={appointmentData.id != null}
-                    />
+                    <div className="input-group">
+                      <span className="input-group-text bg-white">
+                        <i className="bi bi-calendar3" aria-hidden="true"></i>
+                      </span>
+                      <input
+                        type="date"
+                        id="scheduleDate"
+                        className={`form-control ${formErrors.scheduleDate ? "is-invalid" : ""}`}
+                        value={
+                          appointmentData.scheduleDate
+                            ? moment(appointmentData.scheduleDate).format(
+                                "YYYY-MM-DD",
+                              )
+                            : ""
+                        }
+                        onChange={(e) => {
+                          const date = e.target.value
+                            ? moment(e.target.value, "YYYY-MM-DD").toDate()
+                            : null;
+                          setAppointmentData({
+                            ...appointmentData,
+                            scheduleDate: date,
+                            startTime: null,
+                            endTime: null,
+                          });
+                          setStartTime(null);
+                          setEndTime(null);
+                        }}
+                        // Changing the date/time of an existing appointment must go through
+                        // Reschedule (frees the old token, requires a reason, logs the move) —
+                        // not a silent Update that leaves no trail.
+                        disabled={appointmentData.id != null}
+                      />
+                    </div>
                     {formErrors.scheduleDate && (
                       <div className="text-danger small mt-1">
                         Schedule Date is invalid
@@ -637,22 +669,33 @@ const CreateAppointmentModal = ({
                     <label htmlFor="rescheduleDate" className="form-label">
                       New Date
                     </label>
-                    <DatePicker
-                      id="rescheduleDate"
-                      wrapperClassName="w-100"
-                      className="form-control"
-                      selected={rescheduleData.scheduleDate}
-                      dateFormat="MMMM d, yyyy"
-                      showIcon
-                      onChange={(date) =>
-                        setRescheduleData((prev) => ({
-                          ...prev,
-                          scheduleDate: date,
-                          startTime: null,
-                          tokenNo: "",
-                        }))
-                      }
-                    />
+                    <div className="input-group">
+                      <span className="input-group-text bg-white">
+                        <i className="bi bi-calendar3" aria-hidden="true"></i>
+                      </span>
+                      <input
+                        type="date"
+                        id="rescheduleDate"
+                        className="form-control"
+                        value={
+                          rescheduleData.scheduleDate
+                            ? moment(rescheduleData.scheduleDate).format(
+                                "YYYY-MM-DD",
+                              )
+                            : ""
+                        }
+                        onChange={(e) =>
+                          setRescheduleData((prev) => ({
+                            ...prev,
+                            scheduleDate: e.target.value
+                              ? moment(e.target.value, "YYYY-MM-DD").toDate()
+                              : null,
+                            startTime: null,
+                            tokenNo: "",
+                          }))
+                        }
+                      />
+                    </div>
                   </div>
                   <div className="col-md-4">
                     <label

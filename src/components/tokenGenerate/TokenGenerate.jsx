@@ -43,6 +43,7 @@ import {
 import TokenBoard from "./TokenBoard.jsx";
 import NextAppointmentModal from "./NextAppointmentModal.jsx";
 import CreateAppointmentModal from "./CreateAppointmentModal.jsx";
+import SummaryTokensModal from "./SummaryTokensModal.jsx";
 
 Modal.setAppElement("#root");
 
@@ -158,6 +159,10 @@ function TokenGenerate() {
   useEffect(() => {
     setTokenHistoryCache({});
   }, [bookedTokens]);
+  // Which summary card's token list the popup shows. Kept after closing, so the popup does not
+  // go blank during its closing delay.
+  const [summaryModalCategory, setSummaryModalCategory] = useState(null);
+  const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
   const [isRescheduleSectionOpen, setIsRescheduleSectionOpen] = useState(false);
   const [rescheduleData, setRescheduleData] = useState({
     scheduleDate: null,
@@ -531,11 +536,46 @@ function TokenGenerate() {
     matchingTokens.map((bt) => parseInt(bt.tokenNo, 10)),
   );
 
-  // Counts for the summary cards, using the same status rule as the grid colors
-  const statusCounts = { free: 0, booked: 0, issued: 0, followUp: 0 };
+  // Counts (and the matching token list, for the summary card popup) using the same status
+  // rule as the grid colors
+  const statusCounts = {
+    free: 0,
+    booked: 0,
+    issued: 0,
+    followUp: 0,
+    rescheduled: 0,
+  };
+  const summaryTokens = {
+    free: [],
+    booked: [],
+    issued: [],
+    followUp: [],
+    rescheduled: [],
+  };
   for (let n = 1; n <= totalTokens; n++) {
-    statusCounts[getTokenStatus(bookedByNumber.get(n))]++;
+    const bt = bookedByNumber.get(n);
+    const status = getTokenStatus(bt);
+    statusCounts[status]++;
+    // A free token has no booking, so only its number is set
+    const summaryToken = {
+      tokenNo: n,
+      customerName: bt?.customerName,
+      contactNo: bt?.contactNo,
+      fromTime: bt?.fromTime,
+      chitNo: bt?.chitNo,
+    };
+    summaryTokens[status].push(summaryToken);
+    if (bt?.rescheduledFromAppointmentScheduleId != null) {
+      statusCounts.rescheduled++;
+      summaryTokens.rescheduled.push(summaryToken);
+    }
   }
+  // "Rescheduled" is not a token status, so it has no TOKEN_STATUS entry of its own
+  const summaryCard = TOKEN_STATUS[summaryModalCategory] || {
+    label: "Rescheduled",
+    icon: "bi-arrow-repeat",
+    iconColor: "text-bg-info",
+  };
 
   const renderToken = (number) => {
     const booked = bookedByNumber.get(number);
@@ -580,8 +620,17 @@ function TokenGenerate() {
           </span>
         )}
         {booked?.isPatientContacted && (
-          <span className="position-absolute top-0 end-0 badge rounded-pill text-bg-primary border border-white p-1 m-1">
-            <i className="bi bi-telephone-fill" aria-hidden="true"></i>
+          <span
+            style={{
+              position: "absolute",
+              top: "-2px",
+              right: "6px",
+              color: "blue",
+              fontSize: "20px",
+            }}
+            title="Patient Contacted"
+          >
+            ★
           </span>
         )}
       </button>
@@ -1634,6 +1683,19 @@ function TokenGenerate() {
         statusCounts={statusCounts}
         renderTokens={renderTokens}
         tokenHistoryCache={tokenHistoryCache}
+        onSummaryCardClick={(category) => {
+          setSummaryModalCategory(category);
+          setIsSummaryModalOpen(true);
+        }}
+      />
+
+      <SummaryTokensModal
+        isOpen={isSummaryModalOpen}
+        onClose={() => setIsSummaryModalOpen(false)}
+        title={summaryCard.label}
+        icon={summaryCard.icon}
+        iconColor={summaryCard.iconColor}
+        tokens={summaryTokens[summaryModalCategory] || []}
       />
 
       <CreateAppointmentModal

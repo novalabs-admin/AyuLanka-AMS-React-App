@@ -25,6 +25,7 @@ const TokenBoard = ({
   statusCounts,
   renderTokens,
   tokenHistoryCache,
+  onSummaryCardClick,
 }) => (
   <>
     {/* Page header: title, date and refresh */}
@@ -74,27 +75,72 @@ const TokenBoard = ({
       </div>
     </div>
 
-    {/* Summary cards, which also explain the grid colors */}
-    <div className="row row-cols-2 row-cols-lg-4 g-3 mb-4">
-      {Object.entries(TOKEN_STATUS).map(([key, status]) => (
-        <div className="col" key={key}>
-          <div className="card border-0 shadow-sm h-100">
-            <div className="card-body d-flex align-items-center gap-3">
-              <span
-                className={`d-inline-flex align-items-center justify-content-center rounded-3 fs-5 p-2 lh-1 ${status.iconColor}`}
-              >
-                <i className={`bi ${status.icon}`} aria-hidden="true"></i>
-              </span>
-              <div className="text-start">
-                <div className="fs-4 fw-bold lh-1">
-                  {loadingTokens ? "-" : statusCounts[key]}
+    {/* Summary cards, which also explain the grid colors. Booked/Issued/Follow Up/Rescheduled
+        also open a popup listing the tokens behind the count; Available has no token list. */}
+    <div className="row row-cols-2 row-cols-lg-5 g-3 mb-4">
+      {Object.entries(TOKEN_STATUS).map(([key, status]) => {
+        const clickable = key !== "free";
+        return (
+          <div className="col" key={key}>
+            <div
+              className={`card border-0 shadow-sm h-100${clickable ? " summary-card-clickable" : ""}`}
+              {...(clickable
+                ? {
+                    role: "button",
+                    tabIndex: 0,
+                    onClick: () => onSummaryCardClick(key),
+                    onKeyDown: (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onSummaryCardClick(key);
+                      }
+                    },
+                  }
+                : {})}
+            >
+              <div className="card-body d-flex align-items-center gap-3">
+                <span
+                  className={`d-inline-flex align-items-center justify-content-center rounded-3 fs-5 p-2 lh-1 ${status.iconColor}`}
+                >
+                  <i className={`bi ${status.icon}`} aria-hidden="true"></i>
+                </span>
+                <div className="text-start">
+                  <div className="fs-4 fw-bold lh-1">
+                    {loadingTokens ? "-" : statusCounts[key]}
+                  </div>
+                  <div className="text-muted small">{status.label}</div>
                 </div>
-                <div className="text-muted small">{status.label}</div>
               </div>
             </div>
           </div>
+        );
+      })}
+      <div className="col">
+        <div
+          className="card border-0 shadow-sm h-100 summary-card-clickable"
+          role="button"
+          tabIndex={0}
+          onClick={() => onSummaryCardClick("rescheduled")}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onSummaryCardClick("rescheduled");
+            }
+          }}
+        >
+          <div className="card-body d-flex align-items-center gap-3">
+            <span className="d-inline-flex align-items-center justify-content-center rounded-3 fs-5 p-2 lh-1 text-bg-info">
+              <i className="bi bi-arrow-repeat" aria-hidden="true"></i>
+            </span>
+            <div className="text-start">
+              <div className="fs-4 fw-bold lh-1">
+                {loadingTokens ? "-" : statusCounts.rescheduled}
+              </div>
+              <div className="text-muted small">Rescheduled</div>
+            </div>
+          </div>
         </div>
-      ))}
+      </div>
     </div>
 
     {/* Token grid */}
@@ -132,8 +178,8 @@ const TokenBoard = ({
         </div>
         <div className="d-flex flex-wrap gap-3 small text-muted">
           <span>
-            <span className="badge rounded-pill text-bg-primary p-1 me-1">
-              <i className="bi bi-telephone-fill" aria-hidden="true"></i>
+            <span style={{ color: "blue" }} className="me-1">
+              ★
             </span>
             Patient contacted
           </span>

@@ -17,10 +17,10 @@ export const treatmentLabel = (option) =>
 export const formatActionType = (actionType) =>
   actionType?.replace(/([a-z])([A-Z])/g, "$1 $2") || actionType;
 
-// Username, else Calling Name, else Full Name
+// Calling Name, else Username, else Full Name
 export const formatEmployeeName = (employee) =>
-  employee?.username ||
   employee?.callingName ||
+  employee?.username ||
   employee?.fullName ||
   "Someone";
 
@@ -32,6 +32,15 @@ const TIMELINE_META = {
   TokenIssued: { icon: "bi-ticket-perforated", color: "text-bg-dark" },
   Rescheduled: { icon: "bi-arrow-repeat", color: "text-bg-info" },
   Deleted: { icon: "bi-trash", color: "text-bg-danger" },
+  EmployeeAssigned: { icon: "bi-person-check", color: "text-bg-success" },
+  EmployeeDetached: { icon: "bi-person-dash", color: "text-bg-secondary" },
+  SecondaryEmployeeAssigned: {
+    icon: "bi-person-plus",
+    color: "text-bg-success",
+  },
+  ActualTimeRecorded: { icon: "bi-clock", color: "text-bg-primary" },
+  SecondaryActualTimeRecorded: { icon: "bi-clock", color: "text-bg-primary" },
+  RoomChanged: { icon: "bi-door-open", color: "text-bg-warning" },
 };
 export const getTimelineMeta = (actionType) =>
   TIMELINE_META[actionType] || {

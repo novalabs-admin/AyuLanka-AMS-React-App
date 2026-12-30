@@ -14,9 +14,26 @@
   color: #fff;
 }
 
+/* Same login.css leak as above (`button { width: 100% }`): without this the Detach button
+   fills its own row in the Employee input-group instead of sitting beside the select. */
+.input-group > .btn-outline-danger {
+  width: auto;
+}
+
+/* Summary cards that open the token list popup (Booked/Issued/Follow Up/Rescheduled) */
+.summary-card-clickable {
+  cursor: pointer;
+  transition: box-shadow 0.15s ease-in-out;
+}
+
+.summary-card-clickable:hover,
+.summary-card-clickable:focus-visible {
+  box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.15) !important;
+}
+
 /* Inset so the outline reads as a ring with a gap, not a line flush against the tile edge */
 .token-rescheduled {
-  outline: 3.5px solid #fd7e14;
+  outline: 3.5px solid #61b1df;
   outline-offset: -3px;
 }
 

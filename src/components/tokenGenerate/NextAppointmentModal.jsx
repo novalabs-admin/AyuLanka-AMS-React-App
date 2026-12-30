@@ -1,6 +1,6 @@
 import React from "react";
 import Modal from "react-modal";
-import DatePicker from "react-datepicker";
+import moment from "moment";
 import { Autocomplete, TextField } from "@mui/material";
 import { estimatedEndTime } from "../common/appointmentTimes";
 import {
@@ -180,20 +180,31 @@ const NextAppointmentModal = ({
                 <label htmlFor="nextScheduleDate" className="form-label">
                   Schedule Date <RequiredMark />
                 </label>
-                <DatePicker
-                  id="nextScheduleDate"
-                  wrapperClassName="w-100"
-                  selected={nextAppointmentData.scheduleDate}
-                  onChange={(date) =>
-                    setNextAppointmentData({
-                      ...nextAppointmentData,
-                      scheduleDate: date,
-                    })
-                  }
-                  className={`form-control ${nextFieldError("scheduleDate") ? "is-invalid" : ""}`}
-                  dateFormat="MMMM d, yyyy"
-                  showIcon
-                />
+                <div className="input-group">
+                  <span className="input-group-text bg-white">
+                    <i className="bi bi-calendar3" aria-hidden="true"></i>
+                  </span>
+                  <input
+                    type="date"
+                    id="nextScheduleDate"
+                    className={`form-control ${nextFieldError("scheduleDate") ? "is-invalid" : ""}`}
+                    value={
+                      nextAppointmentData.scheduleDate
+                        ? moment(nextAppointmentData.scheduleDate).format(
+                            "YYYY-MM-DD",
+                          )
+                        : ""
+                    }
+                    onChange={(e) =>
+                      setNextAppointmentData({
+                        ...nextAppointmentData,
+                        scheduleDate: e.target.value
+                          ? moment(e.target.value, "YYYY-MM-DD").toDate()
+                          : null,
+                      })
+                    }
+                  />
+                </div>
                 {nextFieldError("scheduleDate") && (
                   <div className="next-field-error text-danger small mt-1">
                     {nextFieldError("scheduleDate")}
