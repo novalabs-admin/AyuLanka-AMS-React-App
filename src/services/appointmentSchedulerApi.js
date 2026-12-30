@@ -298,6 +298,24 @@ export const fetchDeletedAppoitmentByDate = async (startDate, endDate) => {
   }
 };
 
+export const fetchAppointmentLogsByDateRange = async (startDate, endDate) => {
+  const start = typeof startDate === "string" ? new Date(startDate) : startDate;
+  const end = typeof endDate === "string" ? new Date(endDate) : endDate;
+  const companyId = sessionStorage.getItem("companyId");
+  try {
+    const params = {
+      startDate: start.toISOString().substring(0, 10),
+      endDate: end.toISOString().substring(0, 10),
+    };
+    if (companyId) params.companyId = companyId;
+    const response = await api.get(`/appointmentschedule/LogsByDateRange`, { params });
+    return response.data;
+  } catch (error) {
+    console.error("Error fetching appointment logs:", error);
+    throw error;
+  }
+};
+
 export const fetchAppointmentsByDateRange = async (startDate, endDate) => {
   console.log(startDate, ' ', endDate)
 

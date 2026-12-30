@@ -27,6 +27,7 @@ import AppointmentReport from "./components/Reports/appointmentReport/appointmen
 import StaffWiseAppointmentSummaryReport from "./components/Reports/staffWiseAppointmentSummaryReport/staffWiseAppointmentSummaryReport";
 import StaffWiseTreatmentSummaryReport from "./components/Reports/staffWiseTreatmentSummaryReport/staffWiseTreatmentSummaryReport";
 import DeletedAppointmentReport from "./components/Reports/deletedAppointmentReport/deletedAppointmentReport";
+import AppointmentLogReport from "./components/Reports/appointmentLogReport/appointmentLogReport";
 import AppointmentCompletionRateReport from "./components/Reports/appointmentCompletionRateReport/appointmentCompletionRateReport";
 import AppointmentSchedulerPrimeCare from "./components/appointmentSchedulerPrimeCare/appointmentSchedulerPrimeCare";
 import TokenGenerate from "./components/tokenGenerate/TokenGenerate";
@@ -91,6 +92,10 @@ const Routers = () => {
         <Route
           path="/deleted-appointment-report"
           element={<DeletedAppointmentReport />}
+        />
+        <Route
+          path="/appointment-log-report"
+          element={<AppointmentLogReport />}
         />
         <Route path="/appointment-report" element={<AppointmentReport />} />
         <Route

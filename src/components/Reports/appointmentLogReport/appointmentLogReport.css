@@ -1,0 +1,15 @@
+/* appointmentLogReport.css */
+
+.scrollable-table-container {
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+/* A slightly heavier top border where one appointment's log group ends and the next begins */
+.log-group-start td {
+    border-top: 2px solid #ced4da;
+}
+
+.log-group-start:first-child td {
+    border-top: none;
+}
