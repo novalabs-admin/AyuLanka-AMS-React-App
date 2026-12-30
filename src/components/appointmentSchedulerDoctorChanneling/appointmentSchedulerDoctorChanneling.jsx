@@ -9,6 +9,7 @@ import TimeInput from "../common/TimeInput";
 import {
   SchedulerEvent,
   SchedulerLegend,
+  SchedulerSkeleton,
   STATUS_COLORS,
   schedulerCalendarProps,
 } from "../common/schedulerCalendar";
@@ -52,6 +53,7 @@ const UNASSIGNED_RESOURCE_ID = "doctor-room-waiting";
 
 function AppointmentSchedulerDoctorChanneling() {
   const [currentEvents, setCurrentEvents] = useState([]);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [dropEvent, setDropEvent] = useState([]);
   const [modalIsOpen, setModalIsOpen] = useState(false);
   const [selectedResource, setSelectedResource] = useState({});
@@ -170,6 +172,7 @@ function AppointmentSchedulerDoctorChanneling() {
   const handleDatesSet = async (dateInfo) => {
     lastRangeRef.current = dateInfo;
     const { startStr, endStr } = dateInfo;
+    setIsRefreshing(true);
     try {
       const appointments = await fetchDoctorChannelingAppointmentsByDateRange(
         startStr,
@@ -178,6 +181,8 @@ function AppointmentSchedulerDoctorChanneling() {
       setCurrentEvents(formatAppointments(appointments));
     } catch (error) {
       console.error("Error fetching events for date range:", error);
+    } finally {
+      setIsRefreshing(false);
     }
   };
 
@@ -831,11 +836,20 @@ function AppointmentSchedulerDoctorChanneling() {
   return (
     <div>
       <SchedulerLegend />
-      <div className="scheduler-grid">
+      <div className={`scheduler-grid${isRefreshing ? " scheduler-grid--loading" : ""}`}>
+        {isRefreshing && <SchedulerSkeleton />}
         <FullCalendar
           {...schedulerCalendarProps}
           plugins={[timeGridPlugin, resourceTimeGridPlugin, interactionPlugin]}
           initialView="resourceTimeGridDay"
+          headerToolbar={{ start: "title", center: "", end: "refresh today prev,next" }}
+          customButtons={{
+            refresh: {
+              text: "",
+              hint: "Refresh",
+              click: () => refreshAppointments(),
+            },
+          }}
           resources={resources}
           resourceOrder="order"
           events={currentEvents}

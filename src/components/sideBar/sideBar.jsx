@@ -40,6 +40,7 @@ const MENU_PATHS = {
     "/deleted-appointment-report",
     "/staff-appointment-summary-report",
     "/staff-treatment-summary-report",
+    "/appointment-log-report",
     "/customer-profile",
   ],
 };
@@ -348,6 +349,14 @@ const Sidebar = () => {
                       to="/staff-treatment-summary-report"
                     >
                       Staff Wise Treatment Summary Report
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      className={linkClass("/appointment-log-report")}
+                      to="/appointment-log-report"
+                    >
+                      Appointment Log Report
                     </Link>
                   </li>
                   <li>

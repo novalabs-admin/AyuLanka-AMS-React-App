@@ -9,6 +9,7 @@ import TimeInput from "../common/TimeInput";
 import {
   SchedulerEvent,
   SchedulerLegend,
+  SchedulerSkeleton,
   STATUS_COLORS,
   schedulerCalendarProps,
 } from "../common/schedulerCalendar";
@@ -50,6 +51,7 @@ Modal.setAppElement("#root");
 
 function AppointmentSchedulerPrimeCare() {
   const [currentEvents, setCurrentEvents] = useState([]);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [dropEvent, setDropEvent] = useState([]);
   const [modalIsOpen, setModalIsOpen] = useState(false);
   const [selectedResource, setSelectedResource] = useState({});
@@ -167,6 +169,7 @@ function AppointmentSchedulerPrimeCare() {
     lastRangeRef.current = dateInfo;
     console.log("dateInfo", dateInfo);
     const { startStr, endStr } = dateInfo;
+    setIsRefreshing(true);
     try {
       const appointments = await fetchPrimeCareAppointmentsByDateRange(
         startStr,
@@ -175,6 +178,8 @@ function AppointmentSchedulerPrimeCare() {
       setCurrentEvents(formatAppointments(appointments)); // Format as needed for FullCalendar
     } catch (error) {
       console.error("Error fetching events for date range:", error);
+    } finally {
+      setIsRefreshing(false);
     }
   };
 
@@ -1440,12 +1445,21 @@ function AppointmentSchedulerPrimeCare() {
   return (
     <div>
       <SchedulerLegend />
-      <div className="scheduler-grid">
+      <div className={`scheduler-grid${isRefreshing ? " scheduler-grid--loading" : ""}`}>
+        {isRefreshing && <SchedulerSkeleton />}
         <FullCalendar
           {...schedulerCalendarProps}
           className={"fc"}
           plugins={[timeGridPlugin, resourceTimeGridPlugin, interactionPlugin]}
           initialView="resourceTimeGridDay"
+          headerToolbar={{ start: "title", center: "", end: "refresh today prev,next" }}
+          customButtons={{
+            refresh: {
+              text: "",
+              hint: "Refresh",
+              click: () => refreshAppointments(),
+            },
+          }}
           resources={resources.map((location) => ({
             id: location.id.toString(),
             title: location.name,

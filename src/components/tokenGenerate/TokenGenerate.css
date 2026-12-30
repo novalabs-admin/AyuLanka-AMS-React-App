@@ -1,164 +1,210 @@
+/* Blue Refresh action. Two classes (.btn.btn-refresh) so login.css's unscoped `button.btn-primary`
+   rule - which turns every plain .btn-primary green app-wide - can never win on specificity. */
+.btn.btn-refresh {
+  width: auto;
+  background-color: #0d6efd;
+  border-color: #0d6efd;
+  color: #fff;
+}
+
+.btn.btn-refresh:hover:not(:disabled),
+.btn.btn-refresh:focus-visible {
+  background-color: #0b5ed7;
+  border-color: #0a58ca;
+  color: #fff;
+}
+
+/* Same login.css leak as above (`button { width: 100% }`): without this the Detach button
+   fills its own row in the Employee input-group instead of sitting beside the select. */
+.input-group > .btn-outline-danger {
+  width: auto;
+}
+
+/* Summary cards that open the token list popup (Booked/Issued/Follow Up/Rescheduled) */
+.summary-card-clickable {
+  cursor: pointer;
+  transition: box-shadow 0.15s ease-in-out;
+}
+
+.summary-card-clickable:hover,
+.summary-card-clickable:focus-visible {
+  box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.15) !important;
+}
+
+/* Inset so the outline reads as a ring with a gap, not a line flush against the tile edge.
+   Bootstrap's reboot CSS has `button:focus:not(:focus-visible) { outline: 0; }`, which beats
+   a plain `.token-rescheduled:focus` on specificity (type selector + 2 pseudo-classes vs.
+   1 class + 1 pseudo-class). The tile ends up in that exact state right after its modal
+   closes, since react-modal returns focus to the button that opened it, but the focus came
+   from a mouse click so :focus-visible never applies. !important is the reliable way to
+   keep our status ring showing regardless of focus state. */
+.token-rescheduled,
+.token-rescheduled:focus,
+.token-rescheduled:focus-visible {
+  outline: 3.5px solid #61b1df !important;
+  outline-offset: -3px;
+}
+
 .Modal {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    max-width: 800px;
-    width: 100%;
-    background: white;
-    border-radius: 5px;
-    overflow: hidden;
-    z-index: 1050;
-    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  max-width: 800px;
+  width: 100%;
+  background: white;
+  border-radius: 5px;
+  overflow: hidden;
+  z-index: 1050;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
 }
 
 .Overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background-color: rgba(0, 0, 0, 0.75);
-    z-index: 1040;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.75);
+  z-index: 1040;
 }
 
 .close {
-    font-size: 1rem;
-    color: red;
-    font-weight: bold;
-    cursor: pointer;
-    background-color: transparent;
+  font-size: 1rem;
+  color: red;
+  font-weight: bold;
+  cursor: pointer;
+  background-color: transparent;
 }
 
 .modal-content {
-    padding: 10px;
-    max-height: 650px;
-    overflow-y: scroll;
+  padding: 10px;
+  max-height: 650px;
+  overflow-y: scroll;
 }
 
 .modal-header {
-    border-bottom: 1px solid #dee2e6;
-    padding-bottom: 0.5rem;
+  border-bottom: 1px solid #dee2e6;
+  padding-bottom: 0.5rem;
 }
 
 .modal-title-appointment {
-    font-size: 1.4rem !important;
+  font-size: 1.4rem !important;
 }
 
 .modal-appoinment-body {
-    max-height: 75vh !important;
-    text-align: left !important;
-    margin-top: 20px !important;
-    margin-bottom: 40px !important;
+  max-height: 75vh !important;
+  text-align: left !important;
+  margin-top: 20px !important;
+  margin-bottom: 40px !important;
 }
 
 .modal-body input,
 .modal-body select {
-    width: 100%;
-    padding: 8px 12px;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    font-size: 1rem;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 1rem;
 }
 
 .custom-modal-footer {
-    padding: 10px 20px;
-    border-top: 1px solid #dee2e6;
-    background-color: #f8f9fa;
-    display: flex;
-    flex-direction: row;
-    justify-content: space-between;
+  padding: 10px 20px;
+  border-top: 1px solid #dee2e6;
+  background-color: #f8f9fa;
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
 }
 
 .is-invalid {
-    border-color: #dc3545;
-    background-color: #fae3e3;
+  border-color: #dc3545;
+  background-color: #fae3e3;
 }
 
 .token-header {
-    font-size: 24px;
-    color: #16A085;
-    text-align: left;
-    padding: 10px 0;
-    border-bottom: 3px solid #BDC3C7;
-    padding-top: 0px !important;
+  font-size: 24px;
+  color: #16a085;
+  text-align: left;
+  padding: 10px 0;
+  border-bottom: 3px solid #bdc3c7;
+  padding-top: 0px !important;
 }
 
 @keyframes spin {
-    0% {
-      transform: rotate(0deg);
-    }
-    100% {
-      transform: rotate(360deg);
-    }
+  0% {
+    transform: rotate(0deg);
   }
-  
-  .spinner-border {
-    border-top-color: #28a745 !important; /* green */
-    border-right-color: #c8e6c9 !important; /* light greenish grey */
-    border-bottom-color: #dee2e6 !important; /* grey */
-    border-left-color: #28a745 !important; /* green */
-    border-style: solid;
-    border-radius: 50%;
+  100% {
+    transform: rotate(360deg);
   }
+}
 
-  
+.spinner-border {
+  border-top-color: #28a745 !important; /* green */
+  border-right-color: #c8e6c9 !important; /* light greenish grey */
+  border-bottom-color: #dee2e6 !important; /* grey */
+  border-left-color: #28a745 !important; /* green */
+  border-style: solid;
+  border-radius: 50%;
+}
+
 /* Responsive Styles */
 @media (max-width: 768px) {
-    .custom-modal-content {
-        width: 95%;
-        height: 80vh;
-        max-height: 80vh;
-        display: flex;
-        flex-direction: column;
-    }
+  .custom-modal-content {
+    width: 95%;
+    height: 80vh;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+  }
 
-    .custom-modal-header,
-    .custom-modal-footer {
-        padding: 10px;
-    }
+  .custom-modal-header,
+  .custom-modal-footer {
+    padding: 10px;
+  }
 
-    .custom-modal-title-appointment {
-        font-size: 1.2rem;
-    }
+  .custom-modal-title-appointment {
+    font-size: 1.2rem;
+  }
 
-    .custom-modal-body {
-        flex: 1;
-        overflow-y: auto;
-    }
+  .custom-modal-body {
+    flex: 1;
+    overflow-y: auto;
+  }
 }
 
 @media (max-width: 576px) {
-    .custom-modal-header,
-    .custom-modal-footer {
-        padding: 10px;
-    }
+  .custom-modal-header,
+  .custom-modal-footer {
+    padding: 10px;
+  }
 
-    .custom-modal-title-appointment {
-        font-size: 1.2rem;
-    }
+  .custom-modal-title-appointment {
+    font-size: 1.2rem;
+  }
 }
 /* Primary call-to-action in the appointment modals (TokenGenerate + channelingAppointment).
    Solid indigo so it stands apart from the red Delete, cyan, and green Create/Update buttons. */
 .btn.btn-issue-token {
-    background-color: #4338ca;
-    border-color: #3730a3;
-    color: #fff;
-    font-weight: 700;
-    font-size: 1.05rem;
-    letter-spacing: 0.02em;
-    padding: 0.5rem 1.5rem;
-    box-shadow: 0 4px 12px rgba(67, 56, 202, 0.45);
+  background-color: #4338ca;
+  border-color: #3730a3;
+  color: #fff;
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
+  padding: 0.5rem 1.5rem;
+  box-shadow: 0 4px 12px rgba(67, 56, 202, 0.45);
 }
 
 .btn.btn-issue-token:hover:not(:disabled),
 .btn.btn-issue-token:focus-visible {
-    background-color: #3730a3;
-    border-color: #312e81;
-    color: #fff;
-    box-shadow: 0 6px 16px rgba(67, 56, 202, 0.6);
+  background-color: #3730a3;
+  border-color: #312e81;
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(67, 56, 202, 0.6);
 }
 
 .btn.btn-issue-token:disabled {
-    box-shadow: none;
+  box-shadow: none;
 }

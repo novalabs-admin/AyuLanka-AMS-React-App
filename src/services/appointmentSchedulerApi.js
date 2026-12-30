@@ -208,9 +208,24 @@ export const fetchTreatmentTypesByLocation = async () => {
   }
 };
 
-export const deleteAppointment = async (appointmentId, userId, remark) => {
+export const fetchContactReasons = async () => {
+  const response = await api.get("/appointmentcontactreason");
+  return response.data;
+};
+
+export const fetchAppointmentLogs = async (appointmentId) => {
+  const response = await api.get(`/appointmentschedule/${appointmentId}/logs`);
+  return response.data;
+};
+
+export const rescheduleAppointment = async (appointmentId, payload) => {
+  const response = await api.post(`/appointmentschedule/${appointmentId}/reschedule`, payload);
+  return response.data;
+};
+
+export const deleteAppointment = async (appointmentId, userId, remark, contactReasonId) => {
   try {
-    const response = await api.delete(`/appointmentschedule/${appointmentId}?deletedByUserId=${userId}&remark=${remark}`);
+    const response = await api.delete(`/appointmentschedule/${appointmentId}?deletedByUserId=${userId}&remark=${remark}&contactReasonId=${contactReasonId}`);
     return response.data;  // Assuming the response data is the confirmation of deletion
   } catch (error) {
     console.error("Error deleting appointment:", error);
@@ -279,6 +294,24 @@ export const fetchDeletedAppoitmentByDate = async (startDate, endDate) => {
     return response.data;
   } catch (error) {
     console.error("Error fetching deleted appointments:", error);
+    throw error;
+  }
+};
+
+export const fetchAppointmentLogsByDateRange = async (startDate, endDate) => {
+  const start = typeof startDate === "string" ? new Date(startDate) : startDate;
+  const end = typeof endDate === "string" ? new Date(endDate) : endDate;
+  const companyId = sessionStorage.getItem("companyId");
+  try {
+    const params = {
+      startDate: start.toISOString().substring(0, 10),
+      endDate: end.toISOString().substring(0, 10),
+    };
+    if (companyId) params.companyId = companyId;
+    const response = await api.get(`/appointmentschedule/LogsByDateRange`, { params });
+    return response.data;
+  } catch (error) {
+    console.error("Error fetching appointment logs:", error);
     throw error;
   }
 };
