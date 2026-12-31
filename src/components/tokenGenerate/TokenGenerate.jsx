@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import resourceTimeGridPlugin from "@fullcalendar/resource-timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
 import Modal from "react-modal";
+import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./TokenGenerate.css"; // Ensure this file contains your custom styles
@@ -18,15 +19,14 @@ import {
   fetchEliteCareTreatmentLocations,
   addAppointment,
   fetchTreatmentTypesByLocation,
-  fetchContactReasons,
-  fetchAppointmentLogs,
-  rescheduleAppointment,
 } from "../../services/appointmentSchedulerApi.js";
 import { ConfirmationModal } from "../confirmationModal/confirmationModal.jsx";
 import AppointmentModalComponent from "../appointmentModalComponent/appointmentModalComponent.jsx";
 import moment from "moment";
 import toast from "react-hot-toast";
+import { Autocomplete, TextField } from "@mui/material";
 import { ConfirmationModalForValidation } from "../confirmationModalForValidation/confirmationModalForValidation.jsx";
+import CreatableSelect from "react-select/creatable";
 import CreateCustomerModal, {
   LOCAL_COUNTRY_ID,
 } from "../modalComponent/createCustomerModal.jsx";
@@ -34,18 +34,83 @@ import {
   appointmentTimeErrors,
   estimatedEndTime,
 } from "../common/appointmentTimes";
-import {
-  TOKEN_STATUS,
-  getTokenStatus,
-  activeChildAppointments,
-  emptyNextAppointment,
-} from "./tokenGenerateHelpers.jsx";
-import TokenBoard from "./TokenBoard.jsx";
-import NextAppointmentModal from "./NextAppointmentModal.jsx";
-import CreateAppointmentModal from "./CreateAppointmentModal.jsx";
-import SummaryTokensModal from "./SummaryTokensModal.jsx";
 
 Modal.setAppElement("#root");
+
+// "Name - CODE - Rs. 1400" label for a treatment type option
+export const treatmentLabel = (option) =>
+  [
+    option.name,
+    option.treatmentShortCode,
+    option.unitPrice != null && option.unitPrice !== ""
+      ? `Rs. ${option.unitPrice}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" - ");
+
+export const EstimatedFee = ({ amount }) => (
+  <div className="d-flex justify-content-between align-items-center mt-2 px-3 py-2 bg-light border rounded">
+    <span>
+      Estimated Fee <small className="text-muted">(may vary)</small>
+    </span>
+    <strong className="text-success">
+      Rs.{" "}
+      {amount.toLocaleString("en-LK", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}
+    </strong>
+  </div>
+);
+
+// Read-only end of the booking: what will be saved, worked out from the start time and the treatments
+export const EstimatedEndTime = ({ id, start, end, hasTreatments }) => {
+  const show = !!end && hasTreatments;
+  const minutes = show ? Math.round((end - start) / 60000) : 0;
+  const duration = [
+    minutes >= 60 && `${Math.floor(minutes / 60)} h`,
+    minutes % 60 > 0 && `${minutes % 60} min`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <>
+      <label htmlFor={id} className="form-label">
+        Estimated End Time
+      </label>
+      <input
+        type="text"
+        id={id}
+        className="form-control bg-light fw-semibold"
+        value={show ? moment(end).format("h:mm A") : ""}
+        placeholder="--:-- --"
+        readOnly
+      />
+      {duration && <div className="form-text">Duration {duration}</div>}
+    </>
+  );
+};
+
+// The API returns soft-deleted children too; a deleted next appointment must not block creating a new one.
+const activeChildAppointments = (children) =>
+  (children || []).filter((c) => c.isDeleted !== true);
+
+// Fresh "Create Next Appointment" form; a function so scheduleDate is today at the time of use
+const emptyNextAppointment = () => ({
+  customerName: "",
+  customerId: "",
+  contactNo: "",
+  locationType: "1",
+  locationId: "",
+  treatmentTypeId: [],
+  scheduleDate: new Date(),
+  employeeId: "",
+  startTime: null,
+  endTime: null,
+  isNeededToFollowUp: false,
+});
 
 function TokenGenerate() {
   const [currentEvents, setCurrentEvents] = useState([]);
@@ -149,30 +214,6 @@ function TokenGenerate() {
   const [isSubmittingNext, setIsSubmittingNext] = useState(false);
   // Required-field messages stay hidden until the first save attempt, then update live.
   const [showNextFieldErrors, setShowNextFieldErrors] = useState(false);
-
-  const [contactReasons, setContactReasons] = useState([]);
-  const [appointmentLogs, setAppointmentLogs] = useState([]);
-  // Keyed by appointment id: undefined = not fetched, "loading", or the logs array.
-  const [tokenHistoryCache, setTokenHistoryCache] = useState({});
-  // bookedTokens changing means some appointment's data (and so its log history) may have
-  // changed, so drop cached history rather than show a stale tooltip.
-  useEffect(() => {
-    setTokenHistoryCache({});
-  }, [bookedTokens]);
-  // Which summary card's token list the popup shows. Kept after closing, so the popup does not
-  // go blank during its closing delay.
-  const [summaryModalCategory, setSummaryModalCategory] = useState(null);
-  const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
-  const [isRescheduleSectionOpen, setIsRescheduleSectionOpen] = useState(false);
-  const [rescheduleData, setRescheduleData] = useState({
-    scheduleDate: null,
-    startTime: null,
-    tokenNo: "",
-  });
-  const [rescheduleTakenTokens, setRescheduleTakenTokens] = useState([]);
-  const [rescheduleTokensStatus, setRescheduleTokensStatus] = useState("idle"); // idle | loading | ready | error
-  const [isSubmittingReschedule, setIsSubmittingReschedule] = useState(false);
-  const [rescheduleError, setRescheduleError] = useState(null);
 
   // Read values from env
   const rows = Number(process.env.REACT_APP_TOTAL_ROWS) || 17;
@@ -278,26 +319,17 @@ function TokenGenerate() {
 
   // Booked tokens for the selected date. Kept as a function so a save/delete can refresh the grid
   // in place (refreshAppointments) instead of reloading the whole page.
-  // Several places call this (the date picker, Refresh, every save/reschedule handler), so an
-  // earlier-dispatched call can resolve after a later one. Only the latest call may commit its
-  // response, or a slow stale response can overwrite fresher data (e.g. hide a just-set
-  // RescheduledFromAppointmentScheduleId until the next manual refresh).
-  const loadBookedTokensRequestIdRef = useRef(0);
   const loadBookedTokens = useCallback(async () => {
-    const requestId = ++loadBookedTokensRequestIdRef.current;
     try {
       setLoadingTokens(true);
       const tokens = await fetchTokensByDate(selectedDate);
-      if (requestId !== loadBookedTokensRequestIdRef.current) return;
       setBookedTokens(tokens.filter((t) => t.doctorSessionId == null));
       console.log("tokens:", tokens);
     } catch (err) {
-      if (requestId !== loadBookedTokensRequestIdRef.current) return;
       console.error("Failed to fetch tokens:", err);
       toast.error("Could not load the latest tokens.", { id: "tokens-load" });
     } finally {
-      if (requestId === loadBookedTokensRequestIdRef.current)
-        setLoadingTokens(false);
+      setLoadingTokens(false);
     }
   }, [selectedDate]);
 
@@ -363,13 +395,11 @@ function TokenGenerate() {
           treatmentLocationData,
           eliteCareTreatmentLocationData,
           treatmentTypesbyLocations,
-          contactReasonData,
         ] = await Promise.all([
           fetchEmployees(),
           fetchPrimeCareTreatmentLocations(),
           fetchEliteCareTreatmentLocations(),
           fetchTreatmentTypesByLocation(),
-          fetchContactReasons(),
         ]);
 
         // Filter employees with designationCode 'MA'
@@ -385,7 +415,6 @@ function TokenGenerate() {
         setResources(treatmentLocationData);
         setEliteCareTreatmentLocations(eliteCareTreatmentLocationData);
         setTreatmentTypes(treatmentTypesbyLocations);
-        setContactReasons(contactReasonData);
 
         setAppointmentData((prevState) => ({
           ...prevState,
@@ -443,48 +472,6 @@ function TokenGenerate() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nextAppointmentData.scheduleDate, nextAppointmentData.startTime]);
 
-  // Same auto-suggest, for the inline Reschedule subsection.
-  useEffect(() => {
-    if (!isRescheduleSectionOpen) return;
-    let cancelled = false;
-    const { scheduleDate, startTime } = rescheduleData;
-
-    const autoAssignRescheduleToken = async () => {
-      if (!scheduleDate || !startTime) {
-        setRescheduleTakenTokens([]);
-        setRescheduleTokensStatus("idle");
-        return;
-      }
-
-      setRescheduleTokensStatus("loading");
-      try {
-        const allTokens = await fetchTokensByDate(scheduleDate);
-        if (cancelled) return;
-        setRescheduleTakenTokens(takenTokenNumbers(allTokens));
-        setRescheduleTokensStatus("ready");
-        setRescheduleData((prev) => ({
-          ...prev,
-          tokenNo: firstFreeTokenInHour(allTokens, startTime) ?? "",
-        }));
-      } catch (err) {
-        if (cancelled) return;
-        console.error("Failed to auto assign reschedule token:", err);
-        setRescheduleTakenTokens([]);
-        setRescheduleTokensStatus("error");
-      }
-    };
-
-    autoAssignRescheduleToken();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    isRescheduleSectionOpen,
-    rescheduleData.scheduleDate,
-    rescheduleData.startTime,
-  ]);
-
   useEffect(() => {
     const fetchAvailableLocations = async () => {
       if (nextAppointmentData.locationType !== "2") {
@@ -509,180 +496,163 @@ function TokenGenerate() {
     .map((a) => parseInt(a.tokenNo, 10))
     .filter((n) => !isNaN(n));
 
-  const handleTokenHover = (appointmentId) => {
-    if (!appointmentId || tokenHistoryCache[appointmentId]) return;
-    setTokenHistoryCache((prev) => ({ ...prev, [appointmentId]: "loading" }));
-    fetchAppointmentLogs(appointmentId)
-      .then((logs) =>
-        setTokenHistoryCache((prev) => ({ ...prev, [appointmentId]: logs })),
-      )
-      .catch(() =>
-        setTokenHistoryCache((prev) => ({ ...prev, [appointmentId]: [] })),
-      );
-  };
-
-  // First booking wins when a token number appears twice
-  const bookedByNumber = new Map();
-  bookedTokens.forEach((bt) => {
-    const n = parseInt(bt.tokenNo, 10);
-    if (!bookedByNumber.has(n)) bookedByNumber.set(n, bt);
-  });
-
-  const matchesSearch = (bt) =>
-    bt.customerName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    bt.contactNo?.includes(searchTerm);
-  const matchingTokens = bookedTokens.filter(matchesSearch);
-  const matchingNumbers = new Set(
-    matchingTokens.map((bt) => parseInt(bt.tokenNo, 10)),
-  );
-
-  // Counts (and the matching token list, for the summary card popup) using the same status
-  // rule as the grid colors
-  const statusCounts = {
-    free: 0,
-    booked: 0,
-    issued: 0,
-    followUp: 0,
-    rescheduled: 0,
-  };
-  const summaryTokens = {
-    free: [],
-    booked: [],
-    issued: [],
-    followUp: [],
-    rescheduled: [],
-  };
-  for (let n = 1; n <= totalTokens; n++) {
-    const bt = bookedByNumber.get(n);
-    const status = getTokenStatus(bt);
-    statusCounts[status]++;
-    // A free token has no booking, so only its number is set
-    const summaryToken = {
-      tokenNo: n,
-      customerName: bt?.customerName,
-      contactNo: bt?.contactNo,
-      fromTime: bt?.fromTime,
-      chitNo: bt?.chitNo,
-    };
-    summaryTokens[status].push(summaryToken);
-    if (bt?.rescheduledFromAppointmentScheduleId != null) {
-      statusCounts.rescheduled++;
-      summaryTokens.rescheduled.push(summaryToken);
-    }
-  }
-  // "Rescheduled" is not a token status, so it has no TOKEN_STATUS entry of its own
-  const summaryCard = TOKEN_STATUS[summaryModalCategory] || {
-    label: "Rescheduled",
-    icon: "bi-arrow-repeat",
-    iconColor: "text-bg-info",
-  };
-
-  const renderToken = (number) => {
-    const booked = bookedByNumber.get(number);
-    const status = TOKEN_STATUS[getTokenStatus(booked)];
-    const isRescheduled = booked?.rescheduledFromAppointmentScheduleId != null;
-
-    return (
-      <button
-        key={number}
-        type="button"
-        className={`btn ${status.btn} position-relative d-flex flex-column align-items-center justify-content-center p-1 rounded-3 fw-bold${isRescheduled ? " token-rescheduled" : ""}`}
-        style={{ height: "4.5rem" }}
-        aria-label={[
-          `Token ${number}`,
-          status.label,
-          booked?.chitNo && `Chit ${booked.chitNo}`,
-          booked?.isPatientContacted && "Patient contacted",
-          isRescheduled && "Rescheduled",
-        ]
-          .filter(Boolean)
-          .join(", ")}
-        onClick={() => handleTokenClick(number)}
-        {...(booked
-          ? {
-              "data-tooltip-id": "tokenHistoryTooltip",
-              "data-appointment-id": booked.id,
-              onMouseEnter: () => handleTokenHover(booked.id),
-            }
-          : {})}
-      >
-        <span className="fs-5 lh-1">{number}</span>
-
-        {booked?.chitNo && (
-          <span className="badge bg-dark bg-opacity-50 fw-normal mt-1">
-            Chit: {booked.chitNo}
-          </span>
-        )}
-
-        {isRescheduled && (
-          <span className="position-absolute top-0 start-0 badge rounded-pill text-bg-info border border-white p-1 m-1">
-            <i className="bi bi-arrow-repeat" aria-hidden="true"></i>
-          </span>
-        )}
-        {booked?.isPatientContacted && (
-          <span
-            style={{
-              position: "absolute",
-              top: "-2px",
-              right: "6px",
-              color: "blue",
-              fontSize: "20px",
-            }}
-            title="Patient Contacted"
-          >
-            ★
-          </span>
-        )}
-      </button>
-    );
-  };
-
-  // `cols` equal columns across the full width; wraps once a column would drop below 4.5rem
-  const tokenColumns = `repeat(auto-fill, minmax(max(4.5rem, calc(100% / ${cols} - 0.5rem)), 1fr))`;
-
   const renderTokens = () => {
-    if (searchTerm && matchingTokens.length === 0) {
-      return (
-        <div className="text-center text-muted py-5">
-          <i className="bi bi-search fs-1 d-block mb-2" aria-hidden="true"></i>
-          No tokens match &quot;{searchTerm}&quot;
-        </div>
+    let tokenNumber = 1;
+    const tokenLayout = [];
+
+    // Filter tokens based on search term
+    const filteredBookedTokens = bookedTokens.filter(
+      (bt) =>
+        bt.customerName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        bt.contactNo?.includes(searchTerm),
+    );
+
+    for (let r = 0; r < rows; r++) {
+      const rowStartHour = startHour + r;
+      const rowEndHour = rowStartHour + 1;
+      const timeRange = `${rowStartHour.toString().padStart(2, "0")}:00 - ${rowEndHour.toString().padStart(2, "0")}:00`;
+
+      tokenLayout.push(
+        <div className="d-flex align-items-center mb-2" key={r}>
+          {/* Time Label */}
+          <div className="me-3 text-center" style={{ width: "100px" }}>
+            <strong>{timeRange}</strong>
+          </div>
+
+          {/* Tokens */}
+          <div className="d-flex flex-wrap flex-grow-1">
+            {Array.from({ length: cols }, (_, c) => {
+              if (tokenNumber > totalTokens) return null;
+              const current = tokenNumber++;
+
+              // Find booked token object for this number
+              const booked = bookedTokens.find(
+                (bt) => parseInt(bt.tokenNo, 10) === current,
+              );
+
+              // If searching and this token doesn't match, don't render it
+              if (
+                searchTerm &&
+                !filteredBookedTokens.some(
+                  (bt) => parseInt(bt.tokenNo, 10) === current,
+                )
+              ) {
+                return null;
+              }
+
+              let btnClass = "btn-secondary"; // default for free
+              if (booked) {
+                btnClass = booked.chitNo
+                  ? "btn-success"
+                  : booked.isNeededToFollowUp == true
+                    ? "btn-danger"
+                    : "btn-warning";
+              }
+
+              return (
+                <div
+                  key={current}
+                  className="p-1"
+                  style={{ flex: `0 0 ${100 / cols}%` }}
+                >
+                  <button
+                    className={`btn p-1 ${btnClass}`}
+                    style={{
+                      width: "80px",
+                      height: "80px",
+                      display: "flex",
+                      flexDirection: "column",
+                      justifyContent: "center",
+                      alignItems: "center",
+                      fontWeight: "bold",
+                      position: "relative",
+                    }}
+                    onClick={() => handleTokenClick(current)}
+                  >
+                    {/* Token number */}
+                    <span style={{ fontSize: "20px" }}>{current}</span>
+
+                    {/* Chit number */}
+                    {booked?.chitNo && (
+                      <span
+                        style={{
+                          fontSize: "12px",
+                          fontWeight: "normal",
+                          color: "#fff",
+                          backgroundColor: "rgba(0,0,0,0.3)",
+                          borderRadius: "4px",
+                          padding: "2px 6px",
+                          marginTop: "4px",
+                        }}
+                      >
+                        Chit: {booked.chitNo}
+                      </span>
+                    )}
+
+                    {/* Customer name (show when searching) */}
+                    {/* {searchTerm && booked?.customerName && (
+                                            <span
+                                                style={{
+                                                    fontSize: "10px",
+                                                    fontWeight: "normal",
+                                                    color: "#fff",
+                                                    backgroundColor: "rgba(0,0,0,0.5)",
+                                                    borderRadius: "4px",
+                                                    padding: "1px 4px",
+                                                    marginTop: "2px",
+                                                    maxWidth: "70px",
+                                                    overflow: "hidden",
+                                                    textOverflow: "ellipsis",
+                                                    whiteSpace: "nowrap",
+                                                }}
+                                                title={booked.customerName}
+                                            >
+                                                {booked.customerName}
+                                            </span>
+                                        )} */}
+
+                    {/* Contact number (show when searching) */}
+                    {/* {searchTerm && booked?.contactNo && (
+                                            <span
+                                                style={{
+                                                    fontSize: "10px",
+                                                    fontWeight: "normal",
+                                                    color: "#fff",
+                                                    backgroundColor: "rgba(0,0,0,0.5)",
+                                                    borderRadius: "4px",
+                                                    padding: "1px 4px",
+                                                    marginTop: "2px",
+                                                }}
+                                            >
+                                                {booked.contactNo}
+                                            </span>
+                                        )} */}
+
+                    {/* Star icon if contacted */}
+                    {booked?.isPatientContacted && (
+                      <span
+                        style={{
+                          position: "absolute",
+                          top: "-2px",
+                          right: "6px",
+                          color: "blue",
+                          fontSize: "20px",
+                        }}
+                        title="Patient Contacted"
+                      >
+                        ★
+                      </span>
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>,
       );
     }
 
-    return Array.from({ length: rows }, (_, r) => {
-      const numbers = Array.from({ length: cols }, (_, c) => r * cols + c + 1);
-      // While searching, show only the matching tokens and skip hours without any
-      const visible = searchTerm
-        ? numbers.filter((n) => matchingNumbers.has(n))
-        : numbers;
-      if (visible.length === 0) return null;
-
-      const hour = (h) => `${h.toString().padStart(2, "0")}:00`;
-      const bookedCount = numbers.filter((n) => bookedByNumber.has(n)).length;
-
-      return (
-        <div
-          key={r}
-          className="list-group-item d-flex flex-column flex-md-row align-items-md-center gap-2 gap-md-3 px-3 py-3"
-        >
-          <div className="flex-shrink-0" style={{ width: "7rem" }}>
-            <div className="fw-semibold text-nowrap">
-              {hour(startHour + r)} - {hour(startHour + r + 1)}
-            </div>
-            <small className="text-muted">
-              {bookedCount} of {cols} booked
-            </small>
-          </div>
-          <div
-            className="d-grid gap-2 flex-grow-1"
-            style={{ gridTemplateColumns: tokenColumns }}
-          >
-            {visible.map(renderToken)}
-          </div>
-        </div>
-      );
-    });
+    return tokenLayout;
   };
 
   const handleTokenClick = (tokenNumber) => {
@@ -753,13 +723,6 @@ function TokenGenerate() {
       if (existing.mainTreatmentArea == "2") {
         setSelectedEliteAppointment(appointmentData);
       }
-
-      setAppointmentLogs([]);
-      fetchAppointmentLogs(existing.id)
-        .then(setAppointmentLogs)
-        .catch((error) =>
-          console.error("Error loading appointment logs:", error),
-        );
     } else {
       // If token is free, populate tokenNo, date and default start time (now)
       const now = new Date();
@@ -769,16 +732,11 @@ function TokenGenerate() {
         scheduleDate: selectedDate, // keep current selected date
         startTime: now,
         endTime: now,
-        contactReasonId: null,
       }));
       setStartTime(now);
       setEndTime(now);
-      setAppointmentLogs([]);
     }
 
-    setIsRescheduleSectionOpen(false);
-    setRescheduleData({ scheduleDate: null, startTime: null, tokenNo: "" });
-    setRescheduleError(null);
     setModalIsOpen(true);
   };
 
@@ -853,6 +811,7 @@ function TokenGenerate() {
     console.log("treatmentTypes", treatmentTypes);
 
     if (name === "startTime") {
+
       if (!date) {
         setNextAppointmentData((prevState) => ({
           ...prevState,
@@ -995,6 +954,7 @@ function TokenGenerate() {
     setIsClickedHandleSubmit(true);
     if (event) event.preventDefault();
 
+
     const isValidContactNo = (value) => /^(0\d{9}|\d{9})$/.test(value);
 
     const errors = {
@@ -1092,7 +1052,6 @@ function TokenGenerate() {
       MainTreatmentArea: changedLocation,
       appoinmentTreatments: treatmentModels,
       isPatientContacted: appointmentData.isPatientContacted,
-      ContactReasonId: appointmentData.contactReasonId || null,
     };
 
     console.log("appointmentDataToSend", appointmentDataToSend);
@@ -1411,21 +1370,12 @@ function TokenGenerate() {
     try {
       console.log("appointment dataaaaaaaaa", appointmentData);
 
-      if (!appointmentData.contactReasonId) {
-        toast.error("Please select a contact reason before delete");
-        return;
-      }
       if (appointmentData.remarks == "") {
-        toast.error("Please enter remark before delete");
+        alert("Please enter remark before delete");
         return;
       }
       const userId = sessionStorage.getItem("userId");
-      await deleteAppointment(
-        selectedEventId,
-        userId,
-        appointmentData.remarks,
-        appointmentData.contactReasonId,
-      );
+      await deleteAppointment(selectedEventId, userId, appointmentData.remarks);
       const updatedEvents = currentEvents.filter(
         (event) => event.id !== selectedEventId,
       );
@@ -1438,83 +1388,10 @@ function TokenGenerate() {
       setSelectedResource({});
     } catch (error) {
       console.error("Failed to delete appointment:", error);
-      toast.error("Could not delete the appointment. Please try again.");
+      alert("Could not delete the appointment. Please try again.");
     }
     setIsConfirmModalOpen(false); // Close the confirmation modal
     setModalIsOpen(false); // Close the main modal
-  };
-
-  const rescheduleTokenError = isRescheduleSectionOpen
-    ? getNextTokenError(
-        rescheduleData.tokenNo,
-        rescheduleTakenTokens,
-        rescheduleData.scheduleDate,
-      )
-    : null;
-  // Stay quiet until a date and time are picked and their token list has loaded
-  const showRescheduleTokenError =
-    rescheduleTokensStatus === "ready" && !!rescheduleTokenError;
-
-  const handleCancelReschedule = () => {
-    setIsRescheduleSectionOpen(false);
-    setRescheduleData({ scheduleDate: null, startTime: null, tokenNo: "" });
-    setRescheduleError(null);
-  };
-
-  const handleConfirmReschedule = async () => {
-    if (!appointmentData.contactReasonId) {
-      setRescheduleError("Select a contact reason first.");
-      return;
-    }
-    if (!rescheduleData.scheduleDate || !rescheduleData.startTime) {
-      setRescheduleError("Pick a new date and start time.");
-      return;
-    }
-    if (rescheduleTokenError || rescheduleTokensStatus !== "ready") {
-      setRescheduleError(
-        rescheduleTokenError || "Token list is still loading.",
-      );
-      return;
-    }
-
-    setRescheduleError(null);
-    setIsSubmittingReschedule(true);
-    try {
-      const userId = sessionStorage.getItem("userId");
-      const formatDateOnly = (date) => {
-        const d = date instanceof Date ? date : new Date(date);
-        return `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, "0")}-${d.getDate().toString().padStart(2, "0")}`;
-      };
-      // Keep the original visit's duration, shifted onto the new start time.
-      const durationMs =
-        appointmentData.endTime.getTime() - appointmentData.startTime.getTime();
-      const newEndTime = new Date(
-        rescheduleData.startTime.getTime() + durationMs,
-      );
-
-      await rescheduleAppointment(appointmentData.id, {
-        ScheduleDate: formatDateOnly(rescheduleData.scheduleDate),
-        FromTime: formatTimeForCSharp(rescheduleData.startTime),
-        ToTime: formatTimeForCSharp(newEndTime),
-        TokenNo: parseInt(rescheduleData.tokenNo, 10),
-        ContactReasonId: appointmentData.contactReasonId,
-        Remark: appointmentData.remarks,
-        PerformedBy: userId,
-      });
-
-      await refreshAppointments();
-      setModalIsOpen(false);
-      resetAppointmentForm();
-      setSelectedResource({});
-    } catch (error) {
-      console.error("Failed to reschedule appointment:", error);
-      setRescheduleError(
-        error.response?.data?.message ||
-          "Could not reschedule the appointment. Please try again.",
-      );
-    } finally {
-      setIsSubmittingReschedule(false);
-    }
   };
 
   // OK / X on the success-or-error popup. It used to share closeModal (which opens the delete
@@ -1661,7 +1538,7 @@ function TokenGenerate() {
       setShowCreateModal(false);
       setNewCustomerPhone("");
     } catch (error) {
-      toast.error("Customer creation failed");
+      alert("Customer creation failed");
       console.error(error);
     } finally {
       setIsCreatingCustomer(false);
@@ -1669,113 +1546,960 @@ function TokenGenerate() {
   };
 
   return (
-    <div className="container py-3">
-      <TokenBoard
-        selectedDate={selectedDate}
-        setSelectedDate={setSelectedDate}
-        setAppointmentData={setAppointmentData}
-        refreshAppointments={refreshAppointments}
-        loadingTokens={loadingTokens}
-        searchTerm={searchTerm}
-        setSearchTerm={setSearchTerm}
-        matchingTokens={matchingTokens}
-        bookedTokens={bookedTokens}
-        statusCounts={statusCounts}
-        renderTokens={renderTokens}
-        tokenHistoryCache={tokenHistoryCache}
-        onSummaryCardClick={(category) => {
-          setSummaryModalCategory(category);
-          setIsSummaryModalOpen(true);
-        }}
-      />
+    <div className="container">
+      <h2 className="token-header">
+        Token Generate -{" "}
+        <input
+          type="date"
+          value={selectedDate}
+          onChange={(e) => {
+            const date = e.target.value;
+            setSelectedDate(date);
+            setAppointmentData((prevState) => ({
+              ...prevState,
+              scheduleDate: date,
+            }));
+          }}
+          className="border rounded p-1"
+        />
+        <button
+          type="button"
+          className="btn btn-outline-primary btn-sm w-auto ms-2 align-text-bottom"
+          onClick={refreshAppointments}
+          disabled={loadingTokens}
+        >
+          <i className="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+          Refresh
+        </button>
+      </h2>
+      <br />
 
-      <SummaryTokensModal
-        isOpen={isSummaryModalOpen}
-        onClose={() => setIsSummaryModalOpen(false)}
-        title={summaryCard.label}
-        icon={summaryCard.icon}
-        iconColor={summaryCard.iconColor}
-        tokens={summaryTokens[summaryModalCategory] || []}
-      />
+      {/* Search Bar */}
+      <div className="row mb-4">
+        <div className="col-md-6">
+          <div
+            className="input-group"
+            style={{
+              boxShadow: "0 2px 8px rgba(0,0,0,0.1)",
+              borderRadius: "10px",
+            }}
+          >
+            <span
+              className="input-group-text"
+              style={{
+                backgroundColor: "#f8f9fa",
+                border: "none",
+                borderRight: "1px solid #dee2e6",
+                padding: "12px 15px",
+                borderTopLeftRadius: "10px",
+                borderBottomLeftRadius: "10px",
+              }}
+            >
+              <i className="fas fa-search" style={{ color: "#6c757d" }}></i>
+            </span>
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Search by customer name or contact number..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              style={{
+                border: "none",
+                padding: "12px 15px",
+                fontSize: "16px",
+                backgroundColor: "#fff",
+                boxShadow: "none",
+              }}
+            />
+            {searchTerm && (
+              <button
+                className="btn"
+                type="button"
+                onClick={() => setSearchTerm("")}
+                style={{
+                  backgroundColor: "#dc3545",
+                  color: "white",
+                  border: "none",
+                  padding: "12px 20px",
+                  fontWeight: "600",
+                  transition: "all 0.3s ease",
+                  borderTopRightRadius: "10px",
+                  borderBottomRightRadius: "10px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                }}
+                onMouseEnter={(e) => {
+                  e.target.style.backgroundColor = "#c82333";
+                  e.target.style.transform = "scale(1.05)";
+                }}
+                onMouseLeave={(e) => {
+                  e.target.style.backgroundColor = "#dc3545";
+                  e.target.style.transform = "scale(1)";
+                }}
+              >
+                Clear
+                <i className="fas fa-times"></i>
+              </button>
+            )}
+          </div>
+          {searchTerm && (
+            <small className="text-muted mt-2 d-block">
+              Showing{" "}
+              {
+                bookedTokens.filter(
+                  (bt) =>
+                    bt.customerName
+                      ?.toLowerCase()
+                      .includes(searchTerm.toLowerCase()) ||
+                    bt.contactNo?.includes(searchTerm),
+                ).length
+              }{" "}
+              of {bookedTokens.length} tokens
+            </small>
+          )}
+        </div>
+      </div>
+      {loadingTokens ? (
+        <div
+          className="d-flex justify-content-center align-items-center"
+          style={{
+            height: "250px",
+            backgroundColor: "#f5f5f5", // light grey background
+            borderRadius: "12px",
+            boxShadow: "0 2px 10px rgba(0, 0, 0, 0.1)",
+            flexDirection: "column",
+            gap: "10px",
+          }}
+        >
+          <div
+            className="spinner-border"
+            role="status"
+            style={{
+              width: "3.5rem",
+              height: "3.5rem",
+              color: "#28a745", // green spinner
+              borderWidth: "5px",
+              animation: "spin 1s linear infinite",
+            }}
+          ></div>
+          <strong style={{ color: "#495057", fontSize: "18px" }}>
+            Loading Tokens...
+          </strong>
+        </div>
+      ) : (
+        renderTokens()
+      )}
 
-      <CreateAppointmentModal
+      <Modal
         isOpen={modalIsOpen}
-        closeModalAndReset={closeModalAndReset}
-        appointmentData={appointmentData}
-        setAppointmentData={setAppointmentData}
-        backendErrors={backendErrors}
-        handleTokenNumberChange={handleTokenNumberChange}
-        locationType={locationType}
-        setLocationType={setLocationType}
-        handleSubmit={handleSubmit}
-        handleInputChange={handleInputChange}
-        eliteAppointments={eliteAppointments}
-        selectedEliteAppointment={selectedEliteAppointment}
-        setSelectedEliteAppointment={setSelectedEliteAppointment}
-        setStartTime={setStartTime}
-        setEndTime={setEndTime}
-        setSelectedEventId={setSelectedEventId}
-        formErrors={formErrors}
-        isLoadingPatients={isLoadingPatients}
-        patientOptions={patientOptions}
-        handlePatientSearch={handlePatientSearch}
-        setNewCustomerName={setNewCustomerName}
-        setNewCustomerPhone={setNewCustomerPhone}
-        setNewCustomerCity={setNewCustomerCity}
-        setNewCustomerRemark={setNewCustomerRemark}
-        setNewCustomerCountry={setNewCustomerCountry}
-        setNewCustomerIsForeigner={setNewCustomerIsForeigner}
-        setShowCreateModal={setShowCreateModal}
-        treatmentTypes={treatmentTypes}
-        handleMultipleTreatmentTypeChange={handleMultipleTreatmentTypeChange}
-        estimatedFee={estimatedFee}
-        employeeClashError={employeeClashError}
-        employees={employees}
-        startTime={startTime}
-        endTime={endTime}
-        handleTimeChange={handleTimeChange}
-        dateToTimeValue={dateToTimeValue}
-        timeValueToDate={timeValueToDate}
-        contactReasons={contactReasons}
-        appointmentLogs={appointmentLogs}
-        isRescheduleSectionOpen={isRescheduleSectionOpen}
-        setIsRescheduleSectionOpen={setIsRescheduleSectionOpen}
-        rescheduleData={rescheduleData}
-        setRescheduleData={setRescheduleData}
-        showRescheduleTokenError={showRescheduleTokenError}
-        rescheduleTokenError={rescheduleTokenError}
-        rescheduleError={rescheduleError}
-        isSubmittingReschedule={isSubmittingReschedule}
-        handleConfirmReschedule={handleConfirmReschedule}
-        handleCancelReschedule={handleCancelReschedule}
-        closeModal={closeModal}
-        isClickedHandleSubmit={isClickedHandleSubmit}
-        openNextAppointmentModal={openNextAppointmentModal}
-        setIsConfirmIssueOpen={setIsConfirmIssueOpen}
-      />
+        onRequestClose={closeModalAndReset}
+        className="Modal custom-modal"
+        closeTimeoutMS={300}
+        overlayClassName="Overlay"
+        contentLabel="Create Appointment"
+      >
+        <div className="modal-dialog modal-lg">
+          <div
+            className="modal-content custom-modal-content d-flex flex-column p-0 overflow-hidden"
+            style={{ maxHeight: "90vh" }}
+          >
+            <div className="modal-header custom-modal-header d-flex align-items-center gap-3 flex-shrink-0 px-3 py-2">
+              <h5 className="modal-title m-0 fs-5 fw-semibold text-nowrap">
+                Create Appointment
+              </h5>
+              <div className="flex-grow-1">
+                <input
+                  className="form-control text-center fs-5 fw-bold"
+                  type="text"
+                  id="tokenNo"
+                  name="tokenNo"
+                  style={{ backgroundColor: "#ffc107" }}
+                  value={appointmentData.tokenNo}
+                  onChange={handleTokenNumberChange}
+                />
 
-      <NextAppointmentModal
+                {backendErrors.tokenNo && (
+                  <div style={{ color: "red", fontSize: "14px" }}>
+                    {backendErrors.tokenNo}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn-close"
+                aria-label="Close"
+                onClick={closeModalAndReset}
+              />
+            </div>
+            <div className="px-3 pt-3">
+              <div className="row g-3 align-items-end">
+                <div className="col-md-8">
+                  <label htmlFor="locationType" className="form-label">
+                    Location Type <span className="text-danger">*</span>
+                  </label>
+                  <select
+                    id="locationType"
+                    className="form-select"
+                    value={locationType}
+                    disabled={appointmentData.id}
+                    onChange={(e) => setLocationType(e.target.value)}
+                  >
+                    <option value="1">Prime Care</option>
+                    <option value="2">Elite Care (Existing Appointment)</option>
+                    <option value="3">Elite Care (New Appointment)</option>
+                  </select>
+                </div>
+                <div className="col-md-4">
+                  <button
+                    onClick={(e) => handleSubmit(e, false, true)}
+                    className="btn btn-secondary w-100"
+                    disabled={appointmentData.chitNo == null}
+                  >
+                    Change Location
+                  </button>
+                </div>
+              </div>
+            </div>
+            {locationType == "2" && !appointmentData.id && (
+              <div className="row">
+                <div className="col-md-12 px-3 pt-3">
+                  <label htmlFor="eliteAppointments" className="form-label">
+                    Select Existing Appointment{" "}
+                    <span className="text-danger">*</span>
+                  </label>
+                  <select
+                    id="eliteAppointments"
+                    className="form-select"
+                    value={selectedEliteAppointment?.id || ""}
+                    onChange={(e) => {
+                      const appt = eliteAppointments.find(
+                        (a) => a.id === parseInt(e.target.value),
+                      );
+                      setSelectedEliteAppointment(appt);
+                      if (appt) {
+                        // auto-fill appointment form
+                        if (appt) {
+                          let startTime = null;
+                          if (appt.fromTime) {
+                            const [h, m, s] = appt.fromTime
+                              .split(":")
+                              .map(Number);
+                            startTime = new Date(appt.scheduleDate);
+                            startTime.setHours(h, m, s, 0);
+                          }
+
+                          let endTime = null;
+                          if (appt.toTime) {
+                            const [h, m, s] = appt.toTime
+                              .split(":")
+                              .map(Number);
+                            endTime = new Date(appt.scheduleDate);
+                            endTime.setHours(h, m, s, 0);
+                          }
+                          setAppointmentData({
+                            ...appointmentData,
+                            id: appt.id,
+                            customerName: appt.customerName,
+                            customerId: appt.customerId,
+                            contactNo: appt.contactNo,
+                            scheduleDate: new Date(appt.scheduleDate),
+                            startTime: startTime,
+                            endTime: endTime,
+                            locationId: appt.locationId,
+                            actualStartTime: appt.actualFromTime,
+                            actualEndTime: appt.actualToTime,
+                            actualSecondStartTime: appt.actualFromTimeSecond,
+                            actualSecondEndTime: appt.actualToTimeSecond,
+                            employeeId: appt.employeeId
+                              ? appt.employeeId.toString()
+                              : 0,
+                            secondaryEmployeeId: appt.secondaryEmployeeId
+                              ? appt.secondaryEmployeeId.toString()
+                              : 0,
+                            doctorEmployeeId: appt.doctorEmployeeId
+                              ? appt.doctorEmployeeId.toString()
+                              : 0,
+                            remarks: appt.remarks,
+                            treatmentTypeId: appt.appointmentTreatments
+                              ? appt.appointmentTreatments.map(
+                                  (t) => t.treatmentTypeId,
+                                )
+                              : [],
+                            appoinmentTreatments:
+                              appt.appointmentTreatments || [],
+                            childAppointments: activeChildAppointments(
+                              appt.childAppointments,
+                            ),
+                            IsNeededToFollowUp: appt.isNeededToFollowUp,
+                            isPatientContacted: appt.isPatientContacted,
+                          });
+                          setStartTime(startTime);
+                          setEndTime(endTime);
+                          setSelectedEventId(appt.id);
+                        }
+                      }
+                    }}
+                  >
+                    <option value="">-- Select Appointment --</option>
+                    {eliteAppointments.map((appt) => (
+                      <option key={appt.id} value={appt.id}>
+                        {appt.customerName} - {appt.scheduleDate}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+            {(locationType == "1" ||
+              locationType == "3" ||
+              (locationType == "2" && selectedEliteAppointment)) && (
+              <form
+                onSubmit={handleSubmit}
+                className="d-flex flex-column flex-grow-1 overflow-hidden"
+              >
+                <div className="flex-grow-1 overflow-auto px-3 py-3">
+                  <h6 className="text-uppercase text-muted fw-semibold small border-bottom pb-1 mb-3">
+                    Customer
+                  </h6>
+                  <div className="row g-3 mb-4">
+                    <div className="col-md-6">
+                      <label className="form-label">
+                        Customer Name <span className="text-danger">*</span>
+                      </label>
+                      <CreatableSelect
+                        placeholder="Search or create customer..."
+                        isClearable
+                        isLoading={isLoadingPatients}
+                        options={patientOptions}
+                        value={
+                          appointmentData.customerId
+                            ? {
+                                value: appointmentData.customerId,
+                                label: `${appointmentData.customerName}`,
+                              }
+                            : null
+                        }
+                        onInputChange={(value) => {
+                          handlePatientSearch(value);
+                          return value;
+                        }}
+                        formatCreateLabel={(input) =>
+                          `➕ Create customer "${input}"`
+                        }
+                        onChange={(selected) => {
+                          if (!selected) {
+                            console.log("selectedddddddd", selected);
+                            setAppointmentData((prev) => ({
+                              ...prev,
+                              customerName: "",
+                              customerId: "",
+                              contactNo: "",
+                            }));
+                            return;
+                          }
+
+                          // NEW CUSTOMER → open modal
+                          if (selected.__isNew__) {
+                            setNewCustomerName(selected.label);
+                            setNewCustomerPhone("");
+                            setNewCustomerCity(null);
+                            setNewCustomerRemark("");
+                            setNewCustomerCountry(null);
+                            setNewCustomerIsForeigner(false);
+                            setShowCreateModal(true);
+                            return;
+                          }
+
+                          // EXISTING CUSTOMER
+                          setAppointmentData((prev) => ({
+                            ...prev,
+                            customerName: selected.customerName,
+                            customerId: selected.customerId,
+                            contactNo: selected.contactNo,
+                          }));
+                        }}
+                        classNamePrefix="react-select"
+                      />
+
+                      {formErrors.customerName && (
+                        <div className="text-danger small">
+                          {formErrors.customerName}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="col-md-6">
+                      <label htmlFor="contactNo" className="form-label">
+                        Contact Number <span className="text-danger">*</span>
+                      </label>
+                      <input
+                        className={`form-control ${formErrors.contactNo ? "is-invalid" : ""}`}
+                        type="text"
+                        id="contactNo"
+                        name="contactNo"
+                        value={appointmentData.contactNo}
+                        onChange={handleInputChange}
+                        required
+                      />
+                      {formErrors.contactNo && (
+                        <div className="text-danger small">
+                          Contact number is not valid
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <h6 className="text-uppercase text-muted fw-semibold small border-bottom pb-1 mb-3">
+                    Treatment
+                  </h6>
+                  <div className="row g-3 mb-4">
+                    <div className="col-12">
+                      <label htmlFor="treatmentTypeId" className="form-label">
+                        Treatment Type(s) <span className="text-danger">*</span>
+                      </label>
+                      <Autocomplete
+                        multiple
+                        size="small"
+                        // login.css sets `button { width: 100% }`, which stacks these icons
+                        slotProps={{
+                          clearIndicator: { className: "w-auto" },
+                          popupIndicator: { className: "w-auto" },
+                        }}
+                        options={treatmentTypes}
+                        getOptionLabel={treatmentLabel}
+                        value={treatmentTypes.filter((type) =>
+                          appointmentData.treatmentTypeId.includes(type.id),
+                        )} // Selected values
+                        onChange={(event, value) =>
+                          handleMultipleTreatmentTypeChange(event, value)
+                        } // Pass the selected values directly
+                        renderInput={(params) => (
+                          <TextField
+                            {...params}
+                            variant="outlined"
+                            placeholder={
+                              appointmentData.treatmentTypeId.length
+                                ? ""
+                                : "Select treatment type(s)"
+                            }
+                            error={!!formErrors.treatmentTypeId}
+                            required
+                          />
+                        )}
+                      />
+                      {appointmentData.treatmentTypeId.length > 0 && (
+                        <EstimatedFee amount={estimatedFee} />
+                      )}
+                    </div>
+                  </div>
+
+                  <h6 className="text-uppercase text-muted fw-semibold small border-bottom pb-1 mb-3">
+                    Schedule
+                  </h6>
+                  <div className="row g-3 mb-4">
+                    <div className="col-12">
+                      <label htmlFor="employeeId" className="form-label">
+                        Employee
+                      </label>
+                      <select
+                        className={`form-select ${employeeClashError ? "is-invalid" : ""}`}
+                        id="employeeId"
+                        name="employeeId"
+                        value={appointmentData.employeeId}
+                        onChange={handleInputChange}
+                        required
+                      >
+                        <option value="">Select an Employee</option>
+                        {employees.map((emp) => (
+                          <option key={emp.id} value={emp.id}>
+                            {emp.employeeNumber} - {emp.callingName}
+                          </option>
+                        ))}
+                      </select>
+                      {employeeClashError && (
+                        <div className="visually-hidden" role="alert">
+                          {employeeClashError}
+                        </div>
+                      )}
+                    </div>
+                    <div className="col-md-4">
+                      <label htmlFor="scheduleDate" className="form-label">
+                        Schedule Date <span className="text-danger">*</span>
+                      </label>
+                      <DatePicker
+                        wrapperClassName="w-100"
+                        className={`form-control ${formErrors.scheduleDate ? "is-invalid" : ""}`}
+                        selected={appointmentData.scheduleDate}
+                        dateFormat="MMMM d, yyyy"
+                        onChange={(date) => {
+                          setAppointmentData({
+                            ...appointmentData,
+                            scheduleDate: date,
+                            startTime: null,
+                            endTime: null,
+                          });
+                          setStartTime(null);
+                          setEndTime(null);
+                        }}
+                        disabled={appointmentData.chitNo != null}
+                      />
+                      {formErrors.scheduleDate && (
+                        <div className="text-danger small">
+                          Schedule Date is invalid
+                        </div>
+                      )}
+                    </div>
+                    <div className="col-md-4">
+                      <label htmlFor="startTime" className="form-label">
+                        Start Time <span className="text-danger">*</span>
+                      </label>
+                      <input
+                        type="time"
+                        id="startTime"
+                        className={`form-control ${formErrors.startTime ? "is-invalid" : ""}`}
+                        value={dateToTimeValue(startTime)}
+                        onChange={(e) =>
+                          handleTimeChange(
+                            timeValueToDate(
+                              e.target.value,
+                              appointmentData.scheduleDate,
+                            ),
+                            "startTime",
+                          )
+                        }
+                      />
+                      {formErrors.startTime && (
+                        <div className="text-danger small">
+                          Start Time is invalid
+                        </div>
+                      )}
+                    </div>
+                    <div className="col-md-4">
+                      <EstimatedEndTime
+                        id="endTime"
+                        start={appointmentData.startTime}
+                        end={appointmentData.endTime}
+                        hasTreatments={appointmentData.treatmentTypeId?.length > 0}
+                      />
+                    </div>
+                  </div>
+
+                  <h6 className="text-uppercase text-muted fw-semibold small border-bottom pb-1 mb-3">
+                    Other
+                  </h6>
+                  <div className="row g-3">
+                    <div className="col-12">
+                      <label htmlFor="remarks" className="form-label">
+                        Remarks
+                      </label>
+                      <textarea
+                        className="form-control"
+                        id="remarks"
+                        name="remarks"
+                        value={appointmentData.remarks}
+                        onChange={handleInputChange}
+                        rows="2" // Number of visible rows in textarea
+                        placeholder="Enter any remarks or additional information"
+                      />
+                    </div>
+                    <div className="col-12">
+                      <div className="form-check form-switch">
+                        <input
+                          className="form-check-input"
+                          type="checkbox"
+                          role="switch"
+                          id="isPatientContacted"
+                          checked={appointmentData.isPatientContacted}
+                          onChange={(e) =>
+                            setAppointmentData({
+                              ...appointmentData,
+                              isPatientContacted: e.target.checked,
+                            })
+                          }
+                        />
+                        <label
+                          className="form-check-label"
+                          htmlFor="isPatientContacted"
+                          style={{ color: "red" }}
+                        >
+                          Patient Contacted
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="d-flex flex-wrap align-items-center gap-2 px-3 py-2 bg-light border-top flex-shrink-0">
+                  {appointmentData.chitNo != null && (
+                    <span
+                      style={{
+                        fontSize: "18px",
+                        fontWeight: "bold",
+                        color: "red",
+                      }}
+                    >
+                      Chit No: {appointmentData.chitNo}
+                    </span>
+                  )}
+                  <button
+                    onClick={closeModal}
+                    className="btn btn-danger w-auto me-auto"
+                    disabled={
+                      !appointmentData.id ||
+                      appointmentData.chitNo != null ||
+                      isClickedHandleSubmit
+                    }
+                  >
+                    Delete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsConfirmIssueOpen(true)}
+                    className="btn btn-issue-token w-auto"
+                    disabled={
+                      !appointmentData.id ||
+                      appointmentData.chitNo != null ||
+                      isClickedHandleSubmit
+                    }
+                  >
+                    Issue Token
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-info w-auto"
+                    disabled={
+                      appointmentData.chitNo == null ||
+                      appointmentData.childAppointments.length != 0
+                    }
+                    onClick={() => openNextAppointmentModal()}
+                  >
+                    Create Next Appointment
+                  </button>
+                  <button
+                    onClick={(e) => handleSubmit(e, false, false)}
+                    className="btn btn-success w-auto"
+                    disabled={isClickedHandleSubmit}
+                  >
+                    {!appointmentData.id ? "Create" : "Update"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
         isOpen={isNextAppointmentModalOpen}
-        setIsNextAppointmentModalOpen={setIsNextAppointmentModalOpen}
-        nextAppointmentData={nextAppointmentData}
-        setNextAppointmentData={setNextAppointmentData}
-        nextAppBackendErrors={nextAppBackendErrors}
-        setNextAppBackendErrors={setNextAppBackendErrors}
-        nextTokenError={nextTokenError}
-        nextTokensStatus={nextTokensStatus}
-        nextFieldError={nextFieldError}
-        nextEmployeeError={nextEmployeeError}
-        treatmentTypes={treatmentTypes}
-        nextEstimatedFee={nextEstimatedFee}
-        availableLocations={availableLocations}
-        employees={employees}
-        canSubmitNext={canSubmitNext}
-        isSubmittingNext={isSubmittingNext}
-        handleNextAppointmentTimeChange={handleNextAppointmentTimeChange}
-        handleNextAppointmentSubmit={handleNextAppointmentSubmit}
-        dateToTimeValue={dateToTimeValue}
-        timeValueToDate={timeValueToDate}
-      />
+        onRequestClose={() => setIsNextAppointmentModalOpen(false)}
+        className="Modal custom-modal"
+        overlayClassName="Overlay"
+        contentLabel="Create Next Appointment"
+      >
+        <div className="modal-dialog modal-lg">
+          <div
+            className="modal-content custom-modal-content d-flex flex-column p-0 overflow-hidden"
+            style={{ maxHeight: "90vh" }}
+          >
+            <div className="modal-header custom-modal-header d-flex align-items-start justify-content-between gap-3 flex-shrink-0 px-4 py-3">
+              <div>
+                <h5 className="modal-title m-0 fs-5 fw-semibold">
+                  Create Next Appointment
+                </h5>
+                <div className="mt-2 fw-semibold">
+                  {nextAppointmentData.customerName}
+                </div>
+                <div className="text-muted small">
+                  {nextAppointmentData.contactNo}
+                </div>
+              </div>
+              <div className="text-center flex-shrink-0" style={{ width: 200 }}>
+                <label
+                  htmlFor="tokenNo"
+                  className="form-label small text-uppercase text-muted fw-semibold mb-1"
+                >
+                  Token No
+                </label>
+                <input
+                  className={`form-control text-center fs-4 fw-bold${
+                    nextTokenError || nextAppBackendErrors.tokenNo
+                      ? " is-invalid"
+                      : ""
+                  }`}
+                  type="text"
+                  inputMode="numeric"
+                  id="tokenNo"
+                  name="tokenNo"
+                  style={{ backgroundColor: "#ffc107" }}
+                  placeholder={
+                    nextTokensStatus === "loading"
+                      ? "Checking..."
+                      : nextTokensStatus === "idle"
+                        ? "Pick a time"
+                        : "No free token"
+                  }
+                  value={nextAppointmentData.tokenNo ?? ""}
+                  onChange={(e) => {
+                    setNextAppBackendErrors({});
+                    setNextAppointmentData({
+                      ...nextAppointmentData,
+                      tokenNo: e.target.value.replace(/\D/g, ""),
+                    });
+                  }}
+                />
+                {(nextTokenError || nextAppBackendErrors.tokenNo) && (
+                  <div style={{ color: "red", fontSize: "14px" }}>
+                    {nextTokenError || nextAppBackendErrors.tokenNo}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex-grow-1 overflow-auto px-4 py-3">
+              <h6 className="text-uppercase text-muted fw-semibold small border-bottom pb-1 mb-3">
+                Treatment
+              </h6>
+              <div className="mb-4">
+                <Autocomplete
+                  multiple
+                  size="small"
+                  // login.css sets `button { width: 100% }`, which stacks these icons
+                  slotProps={{
+                    clearIndicator: { className: "w-auto" },
+                    popupIndicator: { className: "w-auto" },
+                  }}
+                  options={treatmentTypes}
+                  getOptionLabel={treatmentLabel}
+                  value={treatmentTypes.filter((type) =>
+                    nextAppointmentData.treatmentTypeId.includes(type.id),
+                  )}
+                  onChange={(event, value) => {
+                    const ids = value.map((v) => v.id);
+                    setNextAppointmentData({
+                      ...nextAppointmentData,
+                      treatmentTypeId: ids,
+                      endTime: estimatedEndTime(
+                        nextAppointmentData.startTime,
+                        treatmentTypes,
+                        ids,
+                      ),
+                    });
+                  }}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      variant="outlined"
+                      error={!!nextFieldError("treatmentTypeId")}
+                      placeholder={
+                        nextAppointmentData.treatmentTypeId.length
+                          ? ""
+                          : "Select treatment type(s)"
+                      }
+                    />
+                  )}
+                  required
+                />
+                {nextFieldError("treatmentTypeId") && (
+                  <div
+                    className="next-field-error"
+                    style={{ color: "red", fontSize: "14px" }}
+                  >
+                    {nextFieldError("treatmentTypeId")}
+                  </div>
+                )}
+                {nextAppointmentData.treatmentTypeId.length > 0 && (
+                  <EstimatedFee amount={nextEstimatedFee} />
+                )}
+              </div>
+
+              <h6 className="text-uppercase text-muted fw-semibold small border-bottom pb-1 mb-3">
+                Date &amp; Time
+              </h6>
+              <div className="row g-3 mb-4">
+                <div className="col-md-4">
+                  <label className="form-label">Schedule Date</label>
+                  <DatePicker
+                    wrapperClassName="w-100"
+                    selected={nextAppointmentData.scheduleDate}
+                    onChange={(date) =>
+                      setNextAppointmentData({
+                        ...nextAppointmentData,
+                        scheduleDate: date,
+                      })
+                    }
+                    className={`form-control${nextFieldError("scheduleDate") ? " is-invalid" : ""}`}
+                    dateFormat="MMMM d, yyyy"
+                  />
+                  {nextFieldError("scheduleDate") && (
+                    <div
+                      className="next-field-error"
+                      style={{ color: "red", fontSize: "14px" }}
+                    >
+                      {nextFieldError("scheduleDate")}
+                    </div>
+                  )}
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label">Start Time</label>
+                  <input
+                    type="time"
+                    className={`form-control${nextFieldError("startTime") ? " is-invalid" : ""}`}
+                    value={dateToTimeValue(nextAppointmentData.startTime)}
+                    onChange={(e) =>
+                      handleNextAppointmentTimeChange(
+                        timeValueToDate(
+                          e.target.value,
+                          nextAppointmentData.scheduleDate,
+                        ),
+                        "startTime",
+                      )
+                    }
+                    required
+                  />
+                  {nextFieldError("startTime") && (
+                    <div
+                      className="next-field-error"
+                      style={{ color: "red", fontSize: "14px" }}
+                    >
+                      {nextFieldError("startTime")}
+                    </div>
+                  )}
+                </div>
+                <div className="col-md-4">
+                  <EstimatedEndTime
+                    id="nextEndTime"
+                    start={nextAppointmentData.startTime}
+                    end={nextAppointmentData.endTime}
+                    hasTreatments={nextAppointmentData.treatmentTypeId.length > 0}
+                  />
+                </div>
+              </div>
+
+              <h6 className="text-uppercase text-muted fw-semibold small border-bottom pb-1 mb-3">
+                Location &amp; Staff
+              </h6>
+              <div className="row g-3 mb-4">
+                <div className="col-md-4">
+                  <label className="form-label">Location Type</label>
+                  <select
+                    className="form-select"
+                    value={nextAppointmentData.locationType}
+                    onChange={(e) =>
+                      setNextAppointmentData({
+                        ...nextAppointmentData,
+                        locationType: e.target.value,
+                      })
+                    }
+                  >
+                    <option value="1">Prime Care</option>
+                    <option value="2">Elite Care</option>
+                  </select>
+                </div>
+                {nextAppointmentData.locationType == "2" && (
+                  <div className="col-md-4">
+                    <label className="form-label">Treatment Location</label>
+                    <select
+                      className="form-select"
+                      value={nextAppointmentData.locationId}
+                      onChange={(e) =>
+                        setNextAppointmentData({
+                          ...nextAppointmentData,
+                          locationId: e.target.value,
+                        })
+                      }
+                    >
+                      <option value="">Select Treatment Location</option>
+                      {availableLocations.map((location) => (
+                        <option key={location.id} value={location.id}>
+                          {location.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div
+                  className={
+                    nextAppointmentData.locationType == "2" ? "col-md-4" : "col-md-8"
+                  }
+                >
+                  <label htmlFor="employeeId" className="form-label">
+                    Employee
+                  </label>
+                  <select
+                    className={`form-select ${nextEmployeeError ? "is-invalid" : ""}`}
+                    id="employeeId"
+                    name="employeeId"
+                    value={nextAppointmentData.employeeId}
+                    onChange={(e) =>
+                      setNextAppointmentData({
+                        ...nextAppointmentData,
+                        employeeId: e.target.value,
+                      })
+                    }
+                    required
+                  >
+                    <option value="">Select an Employee</option>
+                    {employees.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.employeeNumber} - {emp.callingName}
+                      </option>
+                    ))}
+                  </select>
+                  {nextEmployeeError && (
+                    // shown as a toast; this copy is for screen readers, which skip
+                    // everything behind an open window
+                    <div className="visually-hidden" role="alert">
+                      {nextEmployeeError}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="form-check form-switch">
+                <input
+                  className="form-check-input"
+                  type="checkbox"
+                  role="switch"
+                  id="followUpNeed"
+                  checked={nextAppointmentData.isNeededToFollowUp}
+                  onChange={(e) =>
+                    setNextAppointmentData({
+                      ...nextAppointmentData,
+                      isNeededToFollowUp: e.target.checked,
+                    })
+                  }
+                />
+                <label
+                  className="form-check-label"
+                  htmlFor="followUpNeed"
+                  style={{ color: "red" }}
+                >
+                  Follow Up Need
+                </label>
+              </div>
+            </div>
+
+            <div className="d-flex justify-content-end gap-2 px-3 py-2 bg-light border-top flex-shrink-0">
+              <button
+                type="button"
+                className="btn btn-secondary w-auto"
+                onClick={() => setIsNextAppointmentModalOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-success w-auto"
+                onClick={handleNextAppointmentSubmit}
+                disabled={!canSubmitNext}
+              >
+                Create Next Appointment
+              </button>
+            </div>
+          </div>
+        </div>
+      </Modal>
 
       <CreateCustomerModal
         show={showCreateModal}

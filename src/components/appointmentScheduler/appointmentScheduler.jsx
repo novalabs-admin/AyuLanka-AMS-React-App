@@ -9,7 +9,6 @@ import TimeInput from "../common/TimeInput";
 import {
   SchedulerEvent,
   SchedulerLegend,
-  SchedulerSkeleton,
   STATUS_COLORS,
   schedulerCalendarProps,
 } from "../common/schedulerCalendar";
@@ -51,7 +50,6 @@ Modal.setAppElement("#root");
 
 function AppointmentScheduler() {
   const [currentEvents, setCurrentEvents] = useState([]);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [dropEvent, setDropEvent] = useState([]);
   const [modalIsOpen, setModalIsOpen] = useState(false);
   const [selectedResource, setSelectedResource] = useState({});
@@ -168,14 +166,11 @@ function AppointmentScheduler() {
   const handleDatesSet = async (dateInfo) => {
     lastRangeRef.current = dateInfo;
     const { startStr, endStr } = dateInfo;
-    setIsRefreshing(true);
     try {
       const appointments = await fetchAppointmentsByDateRange(startStr, endStr);
       setCurrentEvents(formatAppointments(appointments)); // Format as needed for FullCalendar
     } catch (error) {
       console.error("Error fetching events for date range:", error);
-    } finally {
-      setIsRefreshing(false);
     }
   };
 
@@ -1478,21 +1473,12 @@ function AppointmentScheduler() {
   return (
     <div>
       <SchedulerLegend />
-      <div className={`scheduler-grid${isRefreshing ? " scheduler-grid--loading" : ""}`}>
-        {isRefreshing && <SchedulerSkeleton />}
+      <div className="scheduler-grid">
         <FullCalendar
           {...schedulerCalendarProps}
           className={"fc"}
           plugins={[timeGridPlugin, resourceTimeGridPlugin, interactionPlugin]}
           initialView="resourceTimeGridDay"
-          headerToolbar={{ start: "title", center: "", end: "refresh today prev,next" }}
-          customButtons={{
-            refresh: {
-              text: "",
-              hint: "Refresh",
-              click: () => refreshAppointments(),
-            },
-          }}
           resources={resources.map((location) => ({
             id: location.id.toString(),
             title: location.name,

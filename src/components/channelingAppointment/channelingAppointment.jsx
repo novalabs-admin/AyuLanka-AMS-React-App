@@ -22,7 +22,7 @@ import CreateCustomerModal, {
 import {
   treatmentLabel,
   EstimatedFee,
-} from "../tokenGenerate/tokenGenerateHelpers.jsx";
+} from "../tokenGenerate/TokenGenerate.jsx";
 
 Modal.setAppElement("#root");
 
