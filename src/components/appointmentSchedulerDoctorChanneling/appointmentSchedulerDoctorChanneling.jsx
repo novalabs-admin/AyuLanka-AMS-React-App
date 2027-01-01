@@ -119,12 +119,6 @@ function AppointmentSchedulerDoctorChanneling() {
     setTimeout(() => setIsConfirmModalOpenForValidation(true), 300);
   };
 
-  // Employee double-booking is never overridable (unlike room/leave/shift warnings above),
-  // so it's just an error toast with no "proceed anyway" confirm window.
-  const showBlockingError = (message) => {
-    toast.error(message, { id: "booking-warning", duration: Infinity });
-  };
-
   useEffect(() => {
     const loadData = async () => {
       try {
@@ -444,11 +438,11 @@ function AppointmentSchedulerDoctorChanneling() {
           // Inclusive bounds so a zero-gap back-to-back booking still counts as a conflict.
           return isSameEmployee && st <= evEnd && et >= evStart;
         });
-        // Employee double-booking is never overridable, so this always blocks (no "&& !isConfirmed":
-        // confirming an earlier shift warning must not let an employee clash slip through too).
-        if (employeeConflict) {
+        // Employee double-booking is a warning here, not a hard block (unlike Create/Edit Appointment
+        // and Next Appointment): the scheduler can assign a clashing employee once the user confirms.
+        if (employeeConflict && !isConfirmed) {
           const conflictToken = employeeConflict.extendedProps?.tokenNo;
-          showBlockingError(
+          showBookingWarning(
             `${selEmp.fullName} already has an appointment from ${moment(employeeConflict.start).format("h:mm A")} to ${moment(employeeConflict.end).format("h:mm A")} on this date` +
               (conflictToken ? ` (Token ${conflictToken})` : "") +
               ".",
@@ -538,6 +532,9 @@ function AppointmentSchedulerDoctorChanneling() {
       Remarks: appointmentData.remarks,
       LocationId: resolvedLocationId,
       appoinmentTreatments: treatmentModels,
+      // The scheduler only warns about a clashing employee (see showBookingWarning above),
+      // it never blocks the save, so the backend's hard clash check must be skipped too.
+      AllowEmployeeClash: true,
     };
 
     try {
@@ -676,6 +673,9 @@ function AppointmentSchedulerDoctorChanneling() {
         Remarks: appointmentDetails.remarks,
         LocationId: resolvedLocationId,
         AppoinmentTreatments: treatmentModels,
+        // The scheduler never blocks on a clashing employee, so the backend's hard clash
+        // check must be skipped (see handleSubmit).
+        AllowEmployeeClash: true,
       };
 
       await addAppointment(appointmentDataToSend);

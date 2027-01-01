@@ -117,12 +117,6 @@ function AppointmentSchedulerPrimeCare() {
     setTimeout(() => setIsConfirmModalOpenForValidation(true), 300);
   };
 
-  // Employee double-booking is never overridable (unlike room/leave/shift warnings above),
-  // so it's just an error toast with no "proceed anyway" confirm window.
-  const showBlockingError = (message) => {
-    toast.error(message, { id: "booking-warning", duration: Infinity });
-  };
-
   // Room conflicts show the confirm window's own text only, no separate toast (unlike
   // showBookingWarning above, used for leave/day-off/shift warnings).
   const showRoomConflictWarning = (message) => {
@@ -518,11 +512,11 @@ function AppointmentSchedulerPrimeCare() {
         );
       });
 
-      // Employee double-booking is never overridable, so this always blocks (no "&& !isConfirmed":
-      // confirming an earlier room/shift warning must not let an employee clash slip through too).
-      if (employeeConflict) {
+      // Employee double-booking is a warning here, not a hard block (unlike Create/Edit Appointment
+      // and Next Appointment): the scheduler can assign a clashing employee once the user confirms.
+      if (employeeConflict && !isConfirmed) {
         const conflictToken = employeeConflict.extendedProps?.tokenNo;
-        showBlockingError(
+        showBookingWarning(
           `${selectedEmployee.fullName} already has an appointment from ${moment(employeeConflict.start).format("h:mm A")} to ${moment(employeeConflict.end).format("h:mm A")} on this date` +
             (conflictToken ? ` (Token ${conflictToken})` : "") +
             ".",
@@ -683,6 +677,9 @@ function AppointmentSchedulerPrimeCare() {
       TokenNo: appointmentData.tokenNo == "" ? null : appointmentData.tokenNo,
       Remarks: appointmentData.remarks,
       LocationId: appointmentData.resourceId,
+      // The scheduler only warns about a clashing employee (see showBookingWarning above),
+      // it never blocks the save, so the backend's hard clash check must be skipped too.
+      AllowEmployeeClash: true,
       appoinmentTreatments: treatmentModels,
     };
 
@@ -874,11 +871,10 @@ function AppointmentSchedulerPrimeCare() {
           );
         });
 
-        // Employee double-booking is never overridable, so this always blocks (no
-        // "&& !isConfirmed": confirming an earlier room/shift warning must not let this slip through).
-        if (conflictingAppointment) {
+        // Employee double-booking is a warning here too, not a hard block (see handleSubmit).
+        if (conflictingAppointment && !isConfirmed) {
           const conflictToken = conflictingAppointment.extendedProps?.tokenNo;
-          showBlockingError(
+          showBookingWarning(
             `${selectedEmployee.fullName} already has an appointment during this time slot` +
               (conflictToken ? ` (Token ${conflictToken})` : "") +
               ".",
@@ -1059,6 +1055,9 @@ function AppointmentSchedulerPrimeCare() {
         Remarks: appointmentDetails.remarks,
         LocationId: event._def.resourceIds[0],
         AppoinmentTreatments: treatmentModels,
+        // The scheduler only warns about a clashing employee (see showBookingWarning above),
+        // it never blocks the save, so the backend's hard clash check must be skipped too.
+        AllowEmployeeClash: true,
       };
 
       console.log("appointmentDataToSend", appointmentDataToSend);
